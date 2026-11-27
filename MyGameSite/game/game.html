@@ -1,0 +1,4464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>НОЧНАЯ СМЕНА 24/7 — Психологический хоррор</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #030405;
+            color: #d8e2dc;
+        }
+
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            filter: brightness(1.05) contrast(1.06);
+        }
+
+        /* Эффекты камеры видеонаблюдения / VHS */
+        #vhs-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background:
+                radial-gradient(circle, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.82) 100%),
+                repeating-linear-gradient(
+                    0deg,
+                    rgba(0, 0, 0, 0.14),
+                    rgba(0, 0, 0, 0.14) 1px,
+                    transparent 1px,
+                    transparent 3px
+                );
+            animation: scanlineFlicker 0.15s infinite;
+        }
+
+        #film-grain {
+            position: fixed;
+            inset: -50%;
+            width: 200%;
+            height: 200%;
+            z-index: 3;
+            pointer-events: none;
+            opacity: 0.055;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://w3.org id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            animation: grainMove 0.4s steps(4) infinite;
+        }
+
+        #blood-vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            pointer-events: none;
+            box-shadow: inset 0 0 120px rgba(140, 0, 0, 0);
+            transition: box-shadow 0.4s ease;
+        }
+
+        @keyframes grainMove {
+            0% { transform: translate(0, 0); }
+            25% { transform: translate(-5%, -5%); }
+            50% { transform: translate(5%, 2%); }
+            75% { transform: translate(-2%, 6%); }
+            100% { transform: translate(4%, -4%); }
+        }
+
+        @keyframes scanlineFlicker {
+            0% { opacity: 0.96; }
+            50% { opacity: 1.0; }
+            100% { opacity: 0.97; }
+        }
+        /* Игровой интерфейс (HUD) */
+        #hud {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            display: none;
+        }
+
+        .hud-top-left {
+            position: absolute;
+            top: 22px;
+            left: 26px;
+            text-shadow: 0 0 8px rgba(0, 255, 170, 0.35);
+        }
+
+        .rec-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            color: #ff3b3b;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin-bottom: 6px;
+        }
+
+        .rec-dot {
+            width: 10px;
+            height: 10px;
+            background: #ff2a2a;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #ff2a2a;
+            animation: blink 1.2s infinite;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.15; }
+        }
+
+        #hud-time {
+            font-size: 30px;
+            font-weight: bold;
+            letter-spacing: 3px;
+            color: #e8f1f2;
+        }
+
+        #hud-task {
+            margin-top: 8px;
+            font-size: 14px;
+            color: #9be3c2;
+            background: rgba(5, 12, 10, 0.72);
+            padding: 5px 12px;
+            border-left: 3px solid #4cc9a0;
+        }
+
+        #hud-clean {
+            margin-top: 5px;
+            font-size: 14px;
+            color: #fcd34d;
+            background: rgba(15, 12, 5, 0.65);
+            padding: 5px 12px;
+            border-left: 3px solid #f59e0b;
+        }
+
+        #hud-cashier {
+            margin-top: 5px;
+            font-size: 14px;
+            color: #93c5fd;
+            background: rgba(5, 10, 20, 0.68);
+            padding: 5px 12px;
+            border-left: 3px solid #3b82f6;
+        }
+
+        #hud-money {
+            margin-top: 6px;
+            font-size: 14px;
+            color: #cbd5e1;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 6px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.65);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: all 0.15s ease;
+        }
+
+        #crosshair.active {
+            width: 14px;
+            height: 14px;
+            background: transparent;
+            border: 2px solid #52ffb8;
+            box-shadow: 0 0 10px rgba(82, 255, 184, 0.7);
+        }
+
+        #interact-prompt {
+            position: absolute;
+            top: 54%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 15px;
+            color: #ffffff;
+            background: rgba(0, 0, 0, 0.82);
+            padding: 6px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 3px;
+            display: none;
+            white-space: nowrap;
+        }
+
+        #subtitle-box {
+            position: absolute;
+            bottom: 95px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 17px;
+            color: #f8fafc;
+            background: rgba(0, 0, 0, 0.84);
+            padding: 10px 22px;
+            border-radius: 4px;
+            text-align: center;
+            max-width: 740px;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .hud-bottom {
+            position: absolute;
+            bottom: 22px;
+            left: 26px;
+            right: 26px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        #stamina-wrap { width: 220px; }
+        #stamina-label { font-size: 12px; color: #94a3b8; margin-bottom: 4px; letter-spacing: 1px; }
+        #stamina-bar-bg { width: 100%; height: 6px; background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.2); }
+        #stamina-bar { width: 100%; height: 100%; background: #cbd5e1; transition: width 0.1s linear, background-color 0.2s; }
+
+        #controls-hint {
+            font-size: 12px;
+            color: rgba(226, 232, 240, 0.8);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        /* Главное меню, пауза и настройки */
+                /* Главное меню, пауза и настройки */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            background: radial-gradient(circle at center, rgba(12, 16, 20, 0.88) 0%, rgba(2, 3, 4, 0.98) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .menu-box {
+            width: 100%;
+            max-width: 520px;
+            background: rgba(10, 14, 17, 0.95);
+            border: 1px solid #2b3a42;
+            padding: 34px;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.95);
+        }
+
+        h1.game-title {
+            font-size: 34px;
+            letter-spacing: 4px;
+            color: #e2e8f0;
+            text-align: center;
+            margin-bottom: 6px;
+        }
+
+        .subtitle-menu {
+            text-align: center;
+            font-size: 13px;
+            color: #7f919e;
+            margin-bottom: 26px;
+            letter-spacing: 1px;
+        }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 13px 18px;
+            margin-bottom: 11px;
+            background: #141d22;
+            color: #e2e8f0;
+            border: 1px solid #334652;
+            font-size: 15px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: #1f2e36;
+            border-color: #68b0ab;
+            color: #ffffff;
+        }
+
+        .btn-danger {
+            border-color: #5c2328;
+            color: #fca5a5;
+        }
+
+        .btn-danger:hover {
+            background: #3b1216;
+            border-color: #ef4444;
+            color: #ffffff;
+        }
+
+        #settings-panel {
+            display: none;
+            margin-top: 14px;
+            border-top: 1px solid #2b3a42;
+            padding-top: 18px;
+        }
+
+        .setting-row { margin-bottom: 14px; }
+        .setting-row label { display: flex; justify-content: space-between; font-size: 14px; color: #cbd5e1; margin-bottom: 5px; }
+
+        select, input[type="range"] {
+            width: 100%;
+            background: #0b1013;
+            color: #e2e8f0;
+            border: 1px solid #334652;
+            padding: 7px;
+            font-size: 14px;
+            outline: none;
+        }
+
+        input[type="range"] { padding: 0; height: 6px; accent-color: #68b0ab; cursor: pointer; }
+
+        /* Модальные окна: Записка и Рабочий стол ПК на кассе */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 15;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .note-paper {
+            width: 90%;
+            max-width: 440px;
+            background: #d8cfc0;
+            color: #1c1917;
+            padding: 32px;
+            box-shadow: 0 0 40px #000;
+            transform: rotate(-1deg);
+            border: 1px solid #a89f91;
+        }
+
+        .note-paper h3 { margin-bottom: 14px; color: #7f1d1d; border-bottom: 1px solid #9c8f7e; padding-bottom: 6px; }
+        .note-paper p { line-height: 1.6; font-size: 15px; margin-bottom: 20px; }
+
+        /* Рабочий стол ПК кассира (обои, ярлыки, окна приложений, панель задач) */
+        .pc-monitor-frame {
+            width: 92%;
+            max-width: 760px;
+            background: #1c2124;
+            border: 14px solid #2b3136;
+            border-radius: 10px;
+            padding: 0;
+            box-shadow: 0 0 60px rgba(0, 0, 0, 0.95), inset 0 0 20px rgba(0, 0, 0, 0.8);
+            overflow: hidden;
+        }
+
+        .pc-desktop {
+            position: relative;
+            width: 100%;
+            height: 440px;
+            background: radial-gradient(circle at 70% 25%, #1e3a5f 0%, #0f172a 55%, #060913 100%);
+            padding: 18px;
+            display: flex;
+            gap: 20px;
+        }
+
+        .pc-icons-col {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            width: 96px;
+            z-index: 2;
+        }
+
+        .pc-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            cursor: pointer;
+            padding: 6px 4px;
+            border-radius: 4px;
+            border: 1px solid transparent;
+            color: #f8fafc;
+            font-size: 12px;
+            text-shadow: 0 1px 3px #000;
+        }
+
+        .pc-icon:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+
+        .pc-icon-box {
+            width: 40px;
+            height: 40px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            margin-bottom: 5px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+        }
+
+        .pc-app-window {
+            flex: 1;
+            background: #f1f5f9;
+            color: #0f172a;
+            border: 2px solid #334155;
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+        }
+
+        .pc-win-bar {
+            background: linear-gradient(90deg, #1e3a8a, #2563eb);
+            color: #ffffff;
+            padding: 7px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .pc-win-close {
+            background: #dc2626;
+            color: #fff;
+            border: none;
+            width: 22px;
+            height: 20px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .pc-win-body {
+            padding: 14px;
+            flex: 1;
+            overflow-y: auto;
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
+        .pc-browser-bar {
+            display: flex;
+            gap: 6px;
+            background: #e2e8f0;
+            padding: 6px;
+            border-bottom: 1px solid #cbd5e1;
+        }
+
+        .pc-browser-url {
+            flex: 1;
+            background: #ffffff;
+            border: 1px solid #94a3b8;
+            padding: 3px 8px;
+            font-size: 12px;
+            color: #334155;
+        }
+
+        .pc-taskbar {
+            height: 36px;
+            background: #0f172a;
+            border-top: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 12px;
+            color: #e2e8f0;
+            font-size: 13px;
+        }
+
+        .pc-start-btn {
+            background: #16a34a;
+            color: #fff;
+            border: none;
+            padding: 5px 14px;
+            font-weight: bold;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .pc-start-btn:hover { background: #15803d; }
+    </style>
+    <script src="three.min.js"></script>
+</head>
+
+
+   <body>
+
+    <canvas id="game-canvas"></canvas>
+    <div id="vhs-overlay"></div>
+    <div id="film-grain"></div>
+    <div id="blood-vignette"></div>
+
+    <div id="hud">
+        <div class="hud-top-left">
+            <div class="rec-indicator"><div class="rec-dot"></div> CAM-01 // REC</div>
+            <div id="hud-time">00:00</div>
+            <div id="hud-task">ЗАДАЧА: Выложите товары на полки (0/20)</div>
+            <div id="hud-clean">УБОРКА: Пятна (0/4) и пустые коробки в бак (0)</div>
+            <div id="hud-cashier">КАССА: Обслужено покупателей: 0</div>
+            <div id="hud-money">ЗАРАБОТОК ЗА СМЕНУ: 0 ₽</div>
+        </div>
+
+        <div id="crosshair"></div>
+        <div id="interact-prompt">[E] Взаимодействовать</div>
+        <div id="subtitle-box"></div>
+
+        <div class="hud-bottom">
+            <div id="stamina-wrap">
+                <div id="stamina-label">ВЫНОСЛИВОСТЬ</div>
+                <div id="stamina-bar-bg"><div id="stamina-bar"></div></div>
+            </div>
+            <div id="controls-hint">
+                [WASD] Ходьба | [SHIFT] Бег | [F] Фонарик | [E] Взять / Распаковать / Пробить | [ЛКМ] Опустить / Сканер | [ESC] Пауза
+            </div>
+        </div>
+    </div>
+
+    <div id="note-modal" class="modal-backdrop">
+        <div class="note-paper">
+            <h3 id="note-title">ЗАПИСКА ИЗ КОРОБКИ</h3>
+            <p id="note-text">...</p>
+            <button class="btn" id="close-note-btn">Закрыть [E / Пробел]</button>
+        </div>
+    </div>
+
+    <div id="pc-modal" class="modal-backdrop">
+        <div class="pc-monitor-frame">
+            <div class="pc-desktop">
+                <div class="pc-icons-col">
+                    <div class="pc-icon" id="icon-store">
+                        <div class="pc-icon-box" style="background:#059669;">🏪</div>
+                        <span>Магазин 24/7</span>
+                    </div>
+                    <div class="pc-icon" id="icon-browser">
+                        <div class="pc-icon-box" style="background:#2563eb;">🌐</div>
+                        <span>Браузер</span>
+                    </div>
+                    <div class="pc-icon" id="icon-trash">
+                        <div class="pc-icon-box" style="background:#475569;">🗑️</div>
+                        <span>Мусорка</span>
+                    </div>
+                    <div class="pc-icon" id="icon-notes">
+                        <div class="pc-icon-box" style="background:#d97706;">📝</div>
+                        <span>Заметки</span>
+                    </div>
+                </div>
+
+                <div class="pc-app-window" id="pc-app-window">
+                    <div class="pc-win-bar">
+                        <span id="pc-win-title">Магазин 24/7 — Учет смены</span>
+                        <button class="pc-win-close" id="pc-win-hide">X</button>
+                    </div>
+                    <div class="pc-win-body" id="pc-screen-content">
+                        Загрузка системы...
+                    </div>
+                </div>
+            </div>
+
+            <div class="pc-taskbar">
+                <button class="pc-start-btn" id="close-pc-btn">⏻ Выйти из ПК [E]</button>
+                <span>ОС «ОКНА-24» • СМЕНА НА ОКРАИНЕ</span>
+                <span id="pc-clock-label">00:00</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="menu-screen" class="overlay-screen">
+        <div class="menu-box">
+            <h1 class="game-title" id="menu-title">НОЧНАЯ СМЕНА 24/7</h1>
+            <div class="subtitle-menu" id="menu-subtitle">ПРОДУКТОВЫЙ НА ОКРАИНЕ • СМЕНА 00:00 – 06:00</div>
+
+            <button class="btn" id="start-btn">Начать смену</button>
+            <button class="btn" id="toggle-settings-btn">Настройки</button>
+            <button class="btn btn-danger" id="exit-game-btn">Выйти из игры</button>
+
+            <div id="settings-panel">
+                <div class="setting-row">
+                    <label>Качество графики <span id="val-quality">Среднее</span></label>
+                    <select id="opt-quality">
+                        <option value="low">Низкое (высокий FPS)</option>
+                        <option value="medium" selected>Среднее (баланс)</option>
+                        <option value="ultra">Ультра (четкие тени и разрешение)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <label>Чувствительность мыши <span id="val-sens">1.0</span></label>
+                    <input type="range" id="opt-sens" min="0.2" max="2.5" step="0.1" value="1.0">
+                </div>
+
+                <div class="setting-row">
+                    <label>Громкость звука <span id="val-vol">80%</span></label>
+                    <input type="range" id="opt-vol" min="0" max="1" step="0.05" value="0.8">
+                </div>
+
+                <div class="setting-row">
+                    <label>Яркость / Гамма <span id="val-bright">1.05</span></label>
+                    <input type="range" id="opt-bright" min="0.7" max="1.6" step="0.05" value="1.05">
+                </div>
+
+                <button class="btn btn-danger" id="exit-settings-btn" style="margin-top: 8px;">Выйти из игры</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+const GameConfig = {
+    quality: 'medium',
+    sensitivity: 1.0,
+    volume: 0.8,
+    brightness: 1.05,
+    isPaused: true,
+    isStarted: false,
+    isGameOver: false
+};
+
+class TextureFactory {
+    static createCanvas(w, h) {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        return c;
+    }
+
+    static addNoise(ctx, w, h, amount = 25, monochrome = true) {
+        const img = ctx.getImageData(0, 0, w, h);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+            const n = (Math.random() - 0.5) * amount;
+            if (monochrome) {
+                d[i] += n;
+                d[i + 1] += n;
+                d[i + 2] += n;
+            } else {
+                d[i] += (Math.random() - 0.5) * amount;
+                d[i + 1] += (Math.random() - 0.5) * amount;
+                d[i + 2] += (Math.random() - 0.5) * amount;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+
+    // 1. Потертая кафельная плитка с грязью, швами и влажным блеском
+    static createFloorTileMaterial() {
+        const size = 512;
+        const diffC = this.createCanvas(size, size);
+        const roughC = this.createCanvas(size, size);
+        const bumpC = this.createCanvas(size, size);
+
+        const dCtx = diffC.getContext('2d');
+        const rCtx = roughC.getContext('2d');
+        const bCtx = bumpC.getContext('2d');
+
+        dCtx.fillStyle = '#242826';
+        dCtx.fillRect(0, 0, size, size);
+        rCtx.fillStyle = '#ffffff';
+        rCtx.fillRect(0, 0, size, size);
+        bCtx.fillStyle = '#111111';
+        bCtx.fillRect(0, 0, size, size);
+
+        const tiles = 4;
+        const step = size / tiles;
+        const gap = 5;
+
+        for (let y = 0; y < tiles; y++) {
+            for (let x = 0; x < tiles; x++) {
+                const isAlt = (x + y) % 2 === 0;
+                const shade = isAlt ? 158 : 142;
+                const v = Math.floor((Math.random() - 0.5) * 14);
+                dCtx.fillStyle = `rgb(${shade + v}, ${shade + v + 3}, ${shade + v - 2})`;
+                dCtx.fillRect(x * step + gap / 2, y * step + gap / 2, step - gap, step - gap);
+
+                for (let s = 0; s < 14; s++) {
+                    const gx = x * step + Math.random() * step;
+                    const gy = y * step + Math.random() * step;
+                    const rad = 8 + Math.random() * 24;
+                    const grad = dCtx.createRadialGradient(gx, gy, 1, gx, gy, rad);
+                    grad.addColorStop(0, 'rgba(42, 38, 32, 0.22)');
+                    grad.addColorStop(1, 'rgba(42, 38, 32, 0)');
+                    dCtx.fillStyle = grad;
+                    dCtx.beginPath();
+                    dCtx.arc(gx, gy, rad, 0, Math.PI * 2);
+                    dCtx.fill();
+                }
+
+                const rVal = 70 + Math.floor(Math.random() * 55);
+                rCtx.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
+                rCtx.fillRect(x * step + gap / 2, y * step + gap / 2, step - gap, step - gap);
+
+                bCtx.fillStyle = '#d8d8d8';
+                bCtx.fillRect(x * step + gap / 2, y * step + gap / 2, step - gap, step - gap);
+            }
+        }
+
+        for (let i = 0; i < 10; i++) {
+            const px = Math.random() * size;
+            const py = Math.random() * size;
+            const pr = 30 + Math.random() * 60;
+            const g = rCtx.createRadialGradient(px, py, 2, px, py, pr);
+            g.addColorStop(0, 'rgba(15, 15, 15, 0.85)');
+            g.addColorStop(1, 'rgba(15, 15, 15, 0)');
+            rCtx.fillStyle = g;
+            rCtx.beginPath();
+            rCtx.arc(px, py, pr, 0, Math.PI * 2);
+            rCtx.fill();
+        }
+
+        this.addNoise(dCtx, size, size, 18);
+        this.addNoise(bCtx, size, size, 12);
+
+        const map = new THREE.CanvasTexture(diffC);
+        const roughnessMap = new THREE.CanvasTexture(roughC);
+        const bumpMap = new THREE.CanvasTexture(bumpC);
+        [map, roughnessMap, bumpMap].forEach(t => {
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(7, 7);
+        });
+
+        return new THREE.MeshStandardMaterial({
+            map,
+            roughnessMap,
+            bumpMap,
+            bumpScale: 0.025,
+            roughness: 0.85,
+            metalness: 0.08
+        });
+    }
+
+    // 2. Побеленные стены с трещинами и подтеками
+    static createWallMaterial() {
+        const size = 512;
+        const diffC = this.createCanvas(size, size);
+        const bumpC = this.createCanvas(size, size);
+        const dCtx = diffC.getContext('2d');
+        const bCtx = bumpC.getContext('2d');
+
+        dCtx.fillStyle = '#b9c0b8';
+        dCtx.fillRect(0, 0, size, size);
+        bCtx.fillStyle = '#808080';
+        bCtx.fillRect(0, 0, size, size);
+
+        for (let i = 0; i < 20; i++) {
+            const x = Math.random() * size;
+            const y = Math.random() * (size * 0.4);
+            const h = 60 + Math.random() * 220;
+            const w = 6 + Math.random() * 24;
+            const grad = dCtx.createLinearGradient(x, y, x, y + h);
+            grad.addColorStop(0, 'rgba(68, 72, 58, 0.32)');
+            grad.addColorStop(1, 'rgba(68, 72, 58, 0)');
+            dCtx.fillStyle = grad;
+            dCtx.fillRect(x, y, w, h);
+        }
+
+        dCtx.strokeStyle = 'rgba(45, 48, 44, 0.55)';
+        bCtx.strokeStyle = '#202020';
+        for (let c = 0; c < 12; c++) {
+            let cx = Math.random() * size;
+            let cy = Math.random() * size;
+            dCtx.lineWidth = 1 + Math.random() * 1.5;
+            bCtx.lineWidth = 2;
+            dCtx.beginPath();
+            bCtx.beginPath();
+            dCtx.moveTo(cx, cy);
+            bCtx.moveTo(cx, cy);
+            for (let s = 0; s < 8; s++) {
+                cx += (Math.random() - 0.5) * 45;
+                cy += (Math.random() - 0.3) * 45;
+                dCtx.lineTo(cx, cy);
+                bCtx.lineTo(cx, cy);
+            }
+            dCtx.stroke();
+            bCtx.stroke();
+        }
+
+        this.addNoise(dCtx, size, size, 22);
+        this.addNoise(bCtx, size, size, 28);
+
+        const map = new THREE.CanvasTexture(diffC);
+        const bumpMap = new THREE.CanvasTexture(bumpC);
+        [map, bumpMap].forEach(t => {
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(4, 2);
+        });
+
+        return new THREE.MeshStandardMaterial({
+            map,
+            bumpMap,
+            bumpScale: 0.03,
+            roughness: 0.92,
+            metalness: 0.02
+        });
+    }
+    // 3. Ржавый металл (стеллажи, щиток, двери, мусорный бак)
+    static createRustMetalMaterial(baseHex = '#52616b') {
+        const size = 256;
+        const diffC = this.createCanvas(size, size);
+        const roughC = this.createCanvas(size, size);
+        const dCtx = diffC.getContext('2d');
+        const rCtx = roughC.getContext('2d');
+
+        dCtx.fillStyle = baseHex;
+        dCtx.fillRect(0, 0, size, size);
+        rCtx.fillStyle = '#777777';
+        rCtx.fillRect(0, 0, size, size);
+
+        for (let i = 0; i < 30; i++) {
+            const rx = Math.random() * size;
+            const ry = Math.random() * size;
+            const rr = 4 + Math.random() * 20;
+            const grad = dCtx.createRadialGradient(rx, ry, 1, rx, ry, rr);
+            grad.addColorStop(0, 'rgba(92, 42, 18, 0.85)');
+            grad.addColorStop(0.6, 'rgba(120, 58, 22, 0.45)');
+            grad.addColorStop(1, 'rgba(92, 42, 18, 0)');
+            dCtx.fillStyle = grad;
+            dCtx.beginPath();
+            dCtx.arc(rx, ry, rr, 0, Math.PI * 2);
+            dCtx.fill();
+
+            rCtx.fillStyle = 'rgba(235, 235, 235, 0.65)';
+            rCtx.beginPath();
+            rCtx.arc(rx, ry, rr * 0.8, 0, Math.PI * 2);
+            rCtx.fill();
+        }
+
+        this.addNoise(dCtx, size, size, 20);
+        const map = new THREE.CanvasTexture(diffC);
+        const roughnessMap = new THREE.CanvasTexture(roughC);
+
+        return new THREE.MeshStandardMaterial({
+            map,
+            roughnessMap,
+            bumpMap: roughnessMap,
+            bumpScale: 0.015,
+            roughness: 0.75,
+            metalness: 0.55
+        });
+    }
+
+    // 4. Экран рабочего монитора кассира
+    static createMonitorScreenMaterial() {
+        const c = this.createCanvas(512, 384);
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#071a15';
+        ctx.fillRect(0, 0, 512, 384);
+
+        ctx.fillStyle = '#0d3329';
+        ctx.fillRect(0, 0, 512, 34);
+        ctx.fillStyle = '#6ee7b7';
+        ctx.font = 'bold 16px Courier New';
+        ctx.fillText('КАССА-ПК // ТЕРМИНАЛ СМЕНЫ 24/7', 14, 22);
+
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(18, 52, 476, 260);
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        ctx.fillRect(18, 52, 476, 30);
+
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = 'bold 15px Courier New';
+        ctx.fillText('[ НАЖМИТЕ E ДЛЯ ОТКРЫТИЯ СВОДКИ ]', 30, 72);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = '14px Courier New';
+        ctx.fillText('> СКАНЕР ШТРИХ-КОДОВ: ГОТОВ', 32, 110);
+        ctx.fillText('> ТЕРМИНАЛ БЕЗНАЛ/НАЛ: ПОДКЛЮЧЕН', 32, 138);
+        ctx.fillText('> ПЛАН ВЫКЛАДКИ: 15 ЕД. ТОВАРА', 32, 166);
+        ctx.fillText('> УБОРКА И УТИЛИЗАЦИЯ ТАРЫ: АКТИВНО', 32, 194);
+        ctx.fillText('> КАМЕРЫ НАБЛЮДЕНИЯ: CAM-01 [REC]', 32, 222);
+
+        ctx.fillStyle = '#06261e';
+        ctx.fillRect(0, 350, 512, 34);
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(8, 355, 76, 24);
+        ctx.fillStyle = '#02120e';
+        ctx.font = 'bold 14px Courier New';
+        ctx.fillText('ПУСК', 26, 372);
+
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({
+            map,
+            emissiveMap: map,
+            emissive: new THREE.Color(0xffffff),
+            emissiveIntensity: 0.95,
+            roughness: 0.25
+        });
+    }
+
+    // 5. Картонная коробка с маркировкой и скотчем
+    static createCardboardMaterial(labelText = 'ПРОДУКТЫ // ХРУПКОЕ') {
+        const size = 256;
+        const c = this.createCanvas(size, size);
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#9c7a54';
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.fillStyle = 'rgba(70, 50, 30, 0.14)';
+        for (let y = 0; y < size; y += 4) ctx.fillRect(0, y, size, 1);
+
+        ctx.fillStyle = 'rgba(210, 190, 145, 0.48)';
+        ctx.fillRect(0, size * 0.42, size, 32);
+
+        ctx.strokeStyle = '#1f1914';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(18, 22, size - 36, 56);
+        ctx.fillStyle = '#1f1914';
+        ctx.font = 'bold 16px Courier New';
+        ctx.fillText(labelText, 28, 48);
+        ctx.font = '12px Courier New';
+        ctx.fillText('ПАРТИЯ №409-Н  [СКЛАД 24]', 28, 68);
+        ctx.fillText('↑↑ ВЕРХ / НЕ КАНТОВАТЬ ↑↑', 28, size - 24);
+
+        this.addNoise(ctx, size, size, 24);
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.012, roughness: 0.9 });
+    }
+
+    // 6. Этикетки для 7 видов товаров + проклятое мясо
+    static createProductMaterial(type) {
+        const c = this.createCanvas(256, 256);
+        const ctx = c.getContext('2d');
+
+        if (type === 'can') {
+            ctx.fillStyle = '#b8292f'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#f4d35e'; ctx.fillRect(0, 45, 256, 150);
+            ctx.fillStyle = '#1d1e22'; ctx.font = 'bold 26px Courier New';
+            ctx.fillText('ТУШЕНКА', 64, 105); ctx.font = '18px Courier New'; ctx.fillText('ГОВЯЖЬЯ ГОСТ', 54, 140);
+        } else if (type === 'milk') {
+            ctx.fillStyle = '#e8eef2'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#2b6cb0'; ctx.fillRect(0, 70, 256, 110);
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px Courier New';
+            ctx.fillText('МОЛОКО', 66, 125); ctx.font = '18px Courier New'; ctx.fillText('3.2% • 1 ЛИТР', 58, 158);
+        } else if (type === 'bread') {
+            ctx.fillStyle = '#b57b3c'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#6e3f16'; ctx.fillRect(0, 0, 256, 75);
+            ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(20, 90, 216, 65);
+            ctx.fillStyle = '#111'; ctx.font = 'bold 22px Courier New'; ctx.fillText('ХЛЕБ РЖАНОЙ', 48, 128);
+        } else if (type === 'coffee') {
+            ctx.fillStyle = '#3e2723'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#d4a373'; ctx.fillRect(20, 55, 216, 130);
+            ctx.fillStyle = '#1b110d'; ctx.font = 'bold 28px Courier New'; ctx.fillText('КОФЕ', 88, 115);
+            ctx.font = '18px Courier New'; ctx.fillText('ЗЕРНОВОЙ 250Г', 54, 150);
+        } else if (type === 'chips') {
+            ctx.fillStyle = '#d97706'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#fef08a'; ctx.fillRect(18, 60, 220, 120);
+            ctx.fillStyle = '#991b1b'; ctx.font = 'bold 28px Courier New'; ctx.fillText('ЧИПСЫ', 76, 118);
+            ctx.font = '18px Courier New'; ctx.fillText('СО СМЕТАНОЙ', 62, 150);
+        } else if (type === 'soda') {
+            ctx.fillStyle = '#15803d'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#bbf7d0'; ctx.fillRect(0, 75, 256, 100);
+            ctx.fillStyle = '#052e16'; ctx.font = 'bold 26px Courier New'; ctx.fillText('ЛИМОНАД', 66, 125);
+            ctx.font = '18px Courier New'; ctx.fillText('ТАРХУН 1.5Л', 64, 155);
+        } else if (type === 'fish') {
+            ctx.fillStyle = '#1e3a8a'; ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#93c5fd'; ctx.fillRect(0, 55, 256, 130);
+            ctx.fillStyle = '#0f172a'; ctx.font = 'bold 26px Courier New'; ctx.fillText('САЙРА', 80, 115);
+            ctx.font = '18px Courier New'; ctx.fillText('ТИХООКЕАНСКАЯ', 52, 148);
+        } else if (type === 'meat') {
+            ctx.fillStyle = '#6b0f12'; ctx.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 40; i++) {
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 20, 25, 0.7)' : 'rgba(235, 210, 205, 0.35)';
+                ctx.beginPath(); ctx.arc(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 26, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        this.addNoise(ctx, 256, 256, 22);
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({
+            map,
+            roughness: (type === 'can' || type === 'fish') ? 0.35 : 0.65,
+            metalness: (type === 'can' || type === 'fish') ? 0.45 : 0.05
+        });
+    }
+    // 7. Кровавые следы и отпечатки ладоней
+        // 7. Кровавые следы и отпечатки ладоней
+    static createBloodDecalMaterial(isHandprint = false) {
+        const c = this.createCanvas(256, 256);
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 256, 256);
+
+        ctx.fillStyle = 'rgba(115, 6, 10, 0.88)';
+        if (isHandprint) {
+            ctx.beginPath();
+            ctx.ellipse(128, 155, 42, 52, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const fingers = [
+                { x: 75, y: 145, a: -0.6, h: 45 },
+                { x: 98, y: 85, a: -0.15, h: 65 },
+                { x: 126, y: 74, a: 0.0, h: 72 },
+                { x: 152, y: 84, a: 0.15, h: 66 },
+                { x: 174, y: 105, a: 0.35, h: 52 }
+            ];
+            fingers.forEach(f => {
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.a);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 10, f.h / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            for (let d = 0; d < 6; d++) {
+                const dx = 95 + d * 13;
+                ctx.fillRect(dx, 185, 4, 25 + Math.random() * 45);
+            }
+        } else {
+            for (let i = 0; i < 16; i++) {
+                ctx.beginPath();
+                ctx.arc(
+                    128 + (Math.random() - 0.5) * 90,
+                    128 + (Math.random() - 0.5) * 90,
+                    12 + Math.random() * 34,
+                    0, Math.PI * 2
+                );
+                ctx.fill();
+            }
+        }
+
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({
+            map,
+            transparent: true,
+            depthWrite: false,
+            roughness: 0.18,
+            metalness: 0.1
+        });
+    }
+
+    // 8. Жирные масляные пятна (для уборки шваброй)
+    static createGreaseStainMaterial() {
+        const c = this.createCanvas(256, 256);
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, 256, 256);
+
+        for (let i = 0; i < 18; i++) {
+            const gx = 128 + (Math.random() - 0.5) * 85;
+            const gy = 128 + (Math.random() - 0.5) * 85;
+            const gr = 18 + Math.random() * 42;
+            const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
+            grad.addColorStop(0, 'rgba(58, 44, 20, 0.88)');
+            grad.addColorStop(0.65, 'rgba(84, 65, 28, 0.52)');
+            grad.addColorStop(1, 'rgba(58, 44, 20, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({
+            map,
+            transparent: true,
+            depthWrite: false,
+            roughness: 0.12,
+            metalness: 0.15
+        });
+    }
+
+    // 9. Детализированная текстура лица (глаза, зрачки, брови, губы, родинки и румянец)
+    static createFaceMaterial(hexColor = '#d4a373', isCreepy = false, moleSeed = 1) {
+        const c = this.createCanvas(512, 512);
+        const ctx = c.getContext('2d');
+
+        // Базовый тон кожи
+        ctx.fillStyle = hexColor;
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Легкий румянец на щеках и тени под скулами
+        const cheekColor = isCreepy ? 'rgba(55, 50, 62, 0.28)' : 'rgba(195, 95, 85, 0.18)';
+        [185, 327].forEach(cx => {
+            const grad = ctx.createRadialGradient(cx, 285, 6, cx, 285, 42);
+            grad.addColorStop(0, cheekColor);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, 285, 42, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Тени под глазами
+        ctx.fillStyle = isCreepy ? 'rgba(25, 20, 30, 0.45)' : 'rgba(90, 65, 55, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(205, 246, 26, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(307, 246, 26, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Брови
+        ctx.strokeStyle = isCreepy ? '#1f1d24' : '#2b1e16';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(175, 214);
+        ctx.quadraticCurveTo(205, isCreepy ? 222 : 204, 232, 215);
+        ctx.moveTo(280, 215);
+        ctx.quadraticCurveTo(307, isCreepy ? 222 : 204, 337, 214);
+        ctx.stroke();
+
+        // Белки глаз, радужка, зрачок и блик
+        [205, 307].forEach(ex => {
+            ctx.fillStyle = isCreepy ? '#e2e8f0' : '#f8fafc';
+            ctx.beginPath();
+            ctx.ellipse(ex, 234, 19, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = isCreepy ? '#7f1d1d' : '#3b5998';
+            ctx.beginPath();
+            ctx.arc(ex, 234, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#090a0f';
+            ctx.beginPath();
+            ctx.arc(ex, 234, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ex - 2.5, 231.5, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Ноздри и тень кончика носа
+        ctx.fillStyle = 'rgba(70, 45, 35, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(248, 282, 4, 2.5, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(264, 282, 4, 2.5, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Губы и рот
+        ctx.fillStyle = isCreepy ? '#4a3538' : '#a85d56';
+        ctx.beginPath();
+        ctx.ellipse(256, 326, 24, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#3b1d1a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(232, 326);
+        ctx.quadraticCurveTo(256, isCreepy ? 321 : 330, 280, 326);
+        ctx.stroke();
+
+        // Родинки и веснушки (индивидуальные для каждого посетителя)
+        ctx.fillStyle = '#3e2723';
+        const moles = [
+            [182 + (moleSeed * 17) % 30, 295],
+            [315 - (moleSeed * 13) % 25, 312],
+            [225 + (moleSeed * 11) % 20, 338]
+        ];
+        moles.forEach(([mx, my], idx) => {
+            if ((moleSeed + idx) % 2 === 0) {
+                ctx.beginPath();
+                ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+
+        this.addNoise(ctx, 512, 512, isCreepy ? 18 : 9);
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({
+            map,
+            bumpMap: map,
+            bumpScale: 0.008,
+            roughness: 0.72
+        });
+    }
+
+    // 10. Процедурные плакаты для стен магазина
+    static createPosterMaterial(kind) {
+        const c = this.createCanvas(256, 360);
+        const ctx = c.getContext('2d');
+
+        if (kind === 'sale') {
+            ctx.fillStyle = '#b91c1c';
+            ctx.fillRect(0, 0, 256, 360);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(14, 14, 228, 332);
+            ctx.fillStyle = '#991b1b';
+            ctx.font = 'bold 34px Courier New';
+            ctx.fillText('НОЧНАЯ', 62, 85);
+            ctx.fillText('СКИДКА!', 54, 130);
+            ctx.fillStyle = '#111';
+            ctx.font = 'bold 20px Courier New';
+            ctx.fillText('ТУШЕНКА + ХЛЕБ', 36, 195);
+            ctx.fillText('ВЫГОДНО ДО 06:00', 26, 235);
+            ctx.font = '14px Courier New';
+            ctx.fillText('*ТОВАР ОГРАНИЧЕН', 48, 310);
+        } else if (kind === 'cctv') {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, 256, 360);
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(14, 14, 228, 332);
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 28px Courier New';
+            ctx.fillText('ВНИМАНИЕ!', 48, 85);
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 20px Courier New';
+            ctx.fillText('В ТОРГОВОМ ЗАЛЕ', 32, 145);
+            ctx.fillText('ВЕДЕТСЯ', 78, 180);
+            ctx.fillText('ВИДЕОНАБЛЮДЕНИЕ', 28, 215);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillText('● CAM-01 ONLINE', 42, 290);
+        } else if (kind === 'bread') {
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(0, 0, 256, 360);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillRect(16, 16, 224, 328);
+            ctx.fillStyle = '#78350f';
+            ctx.font = 'bold 28px Courier New';
+            ctx.fillText('СВЕЖАЯ', 70, 90);
+            ctx.fillText('ВЫПЕЧКА', 62, 130);
+            ctx.fillStyle = '#451a03';
+            ctx.font = '18px Courier New';
+            ctx.fillText('ХЛЕБ РЖАНОЙ', 58, 195);
+            ctx.fillText('КАЖДЫЙ ДЕНЬ', 58, 230);
+            ctx.fillText('ИЗ ПЕКАРНИ №4', 48, 265);
+        } else {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(0, 0, 256, 360);
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(12, 12, 232, 336);
+            ctx.fillStyle = '#dc2626';
+            ctx.font = 'bold 24px Courier New';
+            ctx.fillText('ПАМЯТКА СМЕНЫ', 30, 65);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '15px Courier New';
+            ctx.fillText('1. ВЫКЛАДКА ТОВАРА', 24, 115);
+            ctx.fillText('2. ПРОБИТИЕ НА КАССЕ', 24, 150);
+            ctx.fillText('3. УБОРКА ПЯТЕН', 24, 185);
+            ctx.fillText('4. ПУСТЫЕ КОРОБКИ', 24, 220);
+            ctx.fillText('   В БАК В ПОДСОБКЕ!', 24, 245);
+            ctx.fillStyle = '#991b1b';
+            ctx.font = 'bold 15px Courier New';
+            ctx.fillText('НЕ ПУСКАЙТЕ ЧУЖИХ', 32, 305);
+        }
+
+        this.addNoise(ctx, 256, 360, 16);
+        const map = new THREE.CanvasTexture(c);
+        return new THREE.MeshStandardMaterial({ map, roughness: 0.75 });
+    }
+}
+
+    /* ==========================================================================
+   ЧАСТЬ 8: ЗВУКОВОЙ ДВИЖОК (WEB AUDIO API) — ЧАСТЬ 1
+   ========================================================================== */
+
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.fridgeGain = null;
+        this.noiseBuffer = null;
+        this.initialized = false;
+    }
+
+    init() {
+        if (this.initialized) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = GameConfig.volume;
+        this.masterGain.connect(this.ctx.destination);
+
+        const bufferSize = this.ctx.sampleRate * 2;
+        this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = this.noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        this.startAmbientDrone();
+        this.initialized = true;
+    }
+
+    setVolume(val) {
+        if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setTargetAtTime(val, this.ctx.currentTime, 0.05);
+        }
+    }
+
+    resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    startAmbientDrone() {
+        const now = this.ctx.currentTime;
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        this.fridgeGain = this.ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc1.frequency.setValueAtTime(52, now);
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(104, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(140, now);
+        this.fridgeGain.gain.setValueAtTime(0.14, now);
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(this.fridgeGain);
+        this.fridgeGain.connect(this.masterGain);
+        osc1.start();
+        osc2.start();
+
+        const rainSource = this.ctx.createBufferSource();
+        rainSource.buffer = this.noiseBuffer;
+        rainSource.loop = true;
+
+        const rainFilter = this.ctx.createBiquadFilter();
+        rainFilter.type = 'bandpass';
+        rainFilter.frequency.setValueAtTime(750, now);
+        rainFilter.Q.setValueAtTime(0.6, now);
+
+        const rainGain = this.ctx.createGain();
+        rainGain.gain.setValueAtTime(0.045, now);
+
+        rainSource.connect(rainFilter);
+        rainFilter.connect(rainGain);
+        rainGain.connect(this.masterGain);
+        rainSource.start();
+    }
+
+    playFootstep(isRunning = false) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(900 + Math.random() * 350, now);
+        filter.Q.setValueAtTime(1.8, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(isRunning ? 0.22 : 0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start(now);
+        noise.stop(now + 0.1);
+    }
+
+    playLampBuzz() {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120 + Math.random() * 40, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.13);
+    }
+
+    playMopScrub() {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(520, now);
+        filter.frequency.linearRampToValueAtTime(950, now + 0.18);
+        filter.Q.setValueAtTime(1.5, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start(now);
+        noise.stop(now + 0.27);
+    }
+
+    // Звук сканера штрих-кодов («пик!»)
+    playScannerBeep() {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2150, now);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    }
+
+    // Звук успешной оплаты (двойной сигнал терминала для карты или звон монет для наличных)
+    playCashRegister(isCard = false) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        if (isCard) {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1050, now);
+            osc.frequency.setValueAtTime(1580, now + 0.11);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        } else {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1320, now);
+            osc.frequency.exponentialRampToValueAtTime(2640, now + 0.18);
+            gain.gain.setValueAtTime(0.22, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        }
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.26);
+    }
+
+    playComputerBeep(high = true) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(high ? 880 : 440, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.1);
+    }
+
+    playCardboardRip() {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.linearRampToValueAtTime(600, now + 0.28);
+        filter.Q.setValueAtTime(2.5, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start(now);
+        noise.stop(now + 0.31);
+    }
+
+    playPlaceItem(heavy = false) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(heavy ? 95 : 190, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.14);
+        gain.gain.setValueAtTime(heavy ? 0.35 : 0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.16);
+    }
+
+    playTruckEngine(duration = 3.2) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const sub = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(42, now);
+        osc.frequency.linearRampToValueAtTime(58, now + duration * 0.4);
+        osc.frequency.linearRampToValueAtTime(34, now + duration);
+
+        sub.type = 'triangle';
+        sub.frequency.setValueAtTime(28, now);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(160, now);
+
+        gain.gain.setValueAtTime(0.01, now);
+        gain.gain.linearRampToValueAtTime(0.28, now + duration * 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(filter);
+        sub.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        sub.start(now);
+        osc.stop(now + duration + 0.05);
+        sub.stop(now + duration + 0.05);
+    }
+
+    playBreath() {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(420, now);
+        filter.Q.setValueAtTime(1.2, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.16, now + 0.22);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start(now);
+        noise.stop(now + 0.56);
+    }
+
+    playScare(intensity = 1.0) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const bass = this.ctx.createOscillator();
+        const screech = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        bass.type = 'sawtooth';
+        bass.frequency.setValueAtTime(75, now);
+        bass.frequency.exponentialRampToValueAtTime(24, now + 0.9);
+
+        screech.type = 'square';
+        screech.frequency.setValueAtTime(580, now);
+        screech.frequency.linearRampToValueAtTime(190, now + 0.65);
+
+        gain.gain.setValueAtTime(0.45 * intensity, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+
+        bass.connect(gain);
+        screech.connect(gain);
+        gain.connect(this.masterGain);
+        bass.start(now);
+        screech.start(now);
+        bass.stop(now + 1.15);
+        screech.stop(now + 1.15);
+    }
+
+    playPowerSwitch(isOn = false) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(isOn ? 65 : 180, now);
+        osc.frequency.exponentialRampToValueAtTime(isOn ? 140 : 22, now + 0.45);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.52);
+
+        if (this.fridgeGain) {
+            this.fridgeGain.gain.setTargetAtTime(isOn ? 0.14 : 0.0, now, 0.15);
+        }
+    }
+}
+/* ==========================================================================
+   ЧАСТЬ 10: ИНИЦИАЛИЗАЦИЯ THREE.JS, ОСВЕЩЕНИЕ, ТУМАН И ДОЖДЬ
+   ========================================================================== */
+
+const sound = new SoundEngine();
+
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = GameConfig.brightness;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030507);
+scene.fog = new THREE.FogExp2(0x04070a, 0.048);
+
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 85);
+camera.position.set(0, 1.65, 2.5);
+scene.add(camera);
+
+const flashlight = new THREE.SpotLight(0xeef6ff, 2.6, 22, Math.PI / 5.2, 0.45, 1.2);
+flashlight.position.set(0.18, -0.15, -0.1);
+flashlight.target.position.set(0, -0.15, -5);
+flashlight.castShadow = true;
+flashlight.shadow.mapSize.width = 1024;
+flashlight.shadow.mapSize.height = 1024;
+flashlight.shadow.camera.near = 0.2;
+flashlight.shadow.camera.far = 22;
+camera.add(flashlight);
+camera.add(flashlight.target);
+
+let flashlightOn = true;
+
+const ambientLight = new THREE.AmbientLight(0x18222a, 0.5);
+scene.add(ambientLight);
+
+const storeLamps = [];
+
+function createCeilingLamp(x, y, z, flickering = false, isBackroom = false) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+
+    const housingGeo = new THREE.BoxGeometry(0.32, 0.08, 1.4);
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x3a4246, roughness: 0.6, metalness: 0.5 });
+    const housing = new THREE.Mesh(housingGeo, housingMat);
+    group.add(housing);
+
+    const tubeGeo = new THREE.BoxGeometry(0.18, 0.04, 1.32);
+    const tubeMat = new THREE.MeshStandardMaterial({
+        color: 0xdff6ff,
+        emissive: 0xbbeeff,
+        emissiveIntensity: 1.4,
+        roughness: 0.2
+    });
+    const tube = new THREE.Mesh(tubeGeo, tubeMat);
+    tube.position.y = -0.05;
+    group.add(tube);
+
+    const light = new THREE.PointLight(isBackroom ? 0xffe4b5 : 0xd6f3ff, isBackroom ? 1.15 : 1.35, 13, 1.6);
+    light.position.set(0, -0.25, 0);
+    if (!isBackroom && !flickering) {
+        light.castShadow = true;
+        light.shadow.mapSize.width = 512;
+        light.shadow.mapSize.height = 512;
+    }
+    group.add(light);
+
+    scene.add(group);
+    storeLamps.push({
+        light,
+        tubeMat,
+        baseIntensity: isBackroom ? 1.15 : 1.35,
+        flickering,
+        isBackroom,
+        enabled: true
+    });
+}
+
+createCeilingLamp(-3.2, 3.35, -2.5, false, false);
+createCeilingLamp(3.2, 3.35, -2.5, true, false);
+createCeilingLamp(-3.2, 3.35, 3.2, false, false);
+createCeilingLamp(3.2, 3.35, 3.2, false, false);
+createCeilingLamp(0, 3.25, -8.5, true, true);
+
+const rainCount = 1400;
+const rainGeo = new THREE.BufferGeometry();
+const rainPositions = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+    rainPositions[i * 3] = (Math.random() - 0.5) * 32;
+    rainPositions[i * 3 + 1] = Math.random() * 12;
+    rainPositions[i * 3 + 2] = 6.5 + Math.random() * 18;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+
+const rainMat = new THREE.PointsMaterial({
+    color: 0x7b98ad,
+    size: 0.06,
+    transparent: true,
+    opacity: 0.55
+});
+const rainSystem = new THREE.Points(rainGeo, rainMat);
+scene.add(rainSystem);
+
+function updateRain(dt) {
+    const pos = rainSystem.geometry.attributes.position.array;
+    for (let i = 0; i < rainCount; i++) {
+        pos[i * 3 + 1] -= 13.5 * dt;
+        pos[i * 3] -= 1.2 * dt;
+        if (pos[i * 3 + 1] < 0) {
+            pos[i * 3 + 1] = 11 + Math.random() * 2;
+            pos[i * 3] = (Math.random() - 0.5) * 32;
+        }
+    }
+    rainSystem.geometry.attributes.position.needsUpdate = true;
+}
+/* ==========================================================================
+   ЧАСТЬ 11: МАТЕРИАЛЫ, АРХИТЕКТУРА МАГАЗИНА, ПЛАКАТЫ И ДЕКОР ИНТЕРЬЕРА
+   ========================================================================== */
+
+const Materials = {
+    floor: TextureFactory.createFloorTileMaterial(),
+    wall: TextureFactory.createWallMaterial(),
+    rustMetal: TextureFactory.createRustMetalMaterial('#4a5862'),
+    darkMetal: TextureFactory.createRustMetalMaterial('#262c30'),
+    monitorScreen: TextureFactory.createMonitorScreenMaterial(),
+    cardboard: TextureFactory.createCardboardMaterial('ПРОДУКТЫ // СМЕНА 24'),
+    bloodCardboard: TextureFactory.createCardboardMaterial('БЕЗ МАРКИРОВКИ // ???'),
+    can: TextureFactory.createProductMaterial('can'),
+    milk: TextureFactory.createProductMaterial('milk'),
+    bread: TextureFactory.createProductMaterial('bread'),
+    coffee: TextureFactory.createProductMaterial('coffee'),
+    chips: TextureFactory.createProductMaterial('chips'),
+    soda: TextureFactory.createProductMaterial('soda'),
+    fish: TextureFactory.createProductMaterial('fish'),
+    meat: TextureFactory.createProductMaterial('meat'),
+    bloodFloor: TextureFactory.createBloodDecalMaterial(false),
+    bloodHand: TextureFactory.createBloodDecalMaterial(true),
+    grease: TextureFactory.createGreaseStainMaterial(),
+    posterSale: TextureFactory.createPosterMaterial('sale'),
+    posterCctv: TextureFactory.createPosterMaterial('cctv'),
+    posterBread: TextureFactory.createPosterMaterial('bread'),
+    posterRules: TextureFactory.createPosterMaterial('rules'),
+    glass: new THREE.MeshPhysicalMaterial({
+        color: 0x88aabb, transparent: true, opacity: 0.22,
+        roughness: 0.12, metalness: 0.1, reflectivity: 0.9
+    }),
+    asphalt: new THREE.MeshStandardMaterial({ color: 0x121518, roughness: 0.35, metalness: 0.15 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: 0x707874, roughness: 0.9 })
+};
+
+const wallColliders = [];
+function addWallCollider(minX, maxX, minZ, maxZ) {
+    wallColliders.push({ minX, maxX, minZ, maxZ });
+}
+
+function createWallMesh(w, h, d, x, y, z, mat = Materials.wall, addCollider = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    if (addCollider) {
+        addWallCollider(x - w / 2 - 0.32, x + w / 2 + 0.32, z - d / 2 - 0.32, z + d / 2 + 0.32);
+    }
+    return mesh;
+}
+
+// Пол, потолок и стены
+const storeFloor = new THREE.Mesh(new THREE.PlaneGeometry(12, 17), Materials.floor);
+storeFloor.rotation.x = -Math.PI / 2;
+storeFloor.position.set(0, 0, -2.5);
+storeFloor.receiveShadow = true;
+scene.add(storeFloor);
+
+const storeCeiling = new THREE.Mesh(new THREE.PlaneGeometry(12, 17), Materials.ceiling);
+storeCeiling.rotation.x = Math.PI / 2;
+storeCeiling.position.set(0, 3.45, -2.5);
+scene.add(storeCeiling);
+
+createWallMesh(0.3, 3.45, 17, -6.0, 1.725, -2.5);
+createWallMesh(0.3, 3.45, 17, 6.0, 1.725, -2.5);
+createWallMesh(12.3, 3.45, 0.3, 0, 1.725, -11.0);
+
+createWallMesh(4.9, 3.45, 0.25, -3.55, 1.725, -6.0);
+createWallMesh(4.9, 3.45, 0.25, 3.55, 1.725, -6.0);
+createWallMesh(2.2, 1.15, 0.25, 0, 2.875, -6.0, Materials.wall, false);
+
+// Фасад и раздвижные двери
+createWallMesh(4.6, 0.85, 0.25, -3.7, 0.425, 6.0);
+createWallMesh(4.6, 0.85, 0.25, 3.7, 0.425, 6.0);
+createWallMesh(12.3, 0.55, 0.25, 0, 3.175, 6.0, Materials.wall, false);
+
+const leftWindow = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.05, 0.06), Materials.glass);
+leftWindow.position.set(-3.7, 1.875, 6.0);
+scene.add(leftWindow);
+addWallCollider(-6.0, -1.4, 5.7, 6.3);
+
+const rightWindow = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.05, 0.06), Materials.glass);
+rightWindow.position.set(3.7, 1.875, 6.0);
+scene.add(rightWindow);
+addWallCollider(1.4, 6.0, 5.7, 6.3);
+
+createWallMesh(0.14, 2.9, 0.22, -1.4, 1.45, 6.0, Materials.darkMetal, false);
+createWallMesh(0.14, 2.9, 0.22, 1.4, 1.45, 6.0, Materials.darkMetal, false);
+
+const entranceDoor = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.8, 0.06), Materials.glass);
+entranceDoor.position.set(-0.68, 1.4, 6.0);
+scene.add(entranceDoor);
+
+const entranceDoorRight = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.8, 0.06), Materials.glass);
+entranceDoorRight.position.set(0.68, 1.4, 6.0);
+scene.add(entranceDoorRight);
+
+// Ночная улица и фонарь
+const streetAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(45, 30), Materials.asphalt);
+streetAsphalt.rotation.x = -Math.PI / 2;
+streetAsphalt.position.set(0, -0.05, 21.0);
+streetAsphalt.receiveShadow = true;
+scene.add(streetAsphalt);
+
+addWallCollider(-14, 14, 14.5, 16.0);
+addWallCollider(-14, -12.5, 5.5, 15.0);
+addWallCollider(12.5, 14, 5.5, 15.0);
+
+const streetPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 5.5, 8), Materials.darkMetal);
+streetPole.position.set(-4.8, 2.7, 11.5);
+scene.add(streetPole);
+
+const streetLampHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.15, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffaa44, emissiveIntensity: 1.5 })
+);
+streetLampHead.position.set(-4.5, 5.4, 11.2);
+scene.add(streetLampHead);
+
+const streetLight = new THREE.PointLight(0xffaa55, 2.2, 22, 1.5);
+streetLight.position.set(-4.5, 5.1, 11.2);
+scene.add(streetLight);
+
+// --- ИНТЕРЬЕРНЫЙ ДЕКОР: ПЛАКАТЫ, ЧАСЫ, РАСТЕНИЕ, СТОЙКА С ГАЗЕТАМИ ---
+function addPoster(mat, x, y, z, rotY) {
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.05), mat);
+    poster.position.set(x, y, z);
+    poster.rotation.y = rotY;
+    scene.add(poster);
+}
+
+addPoster(Materials.posterSale, -5.83, 1.85, -3.2, Math.PI / 2);
+addPoster(Materials.posterBread, -5.83, 1.85, 0.6, Math.PI / 2);
+addPoster(Materials.posterCctv, -2.5, 1.9, -5.86, 0);
+addPoster(Materials.posterRules, 2.5, 1.9, -5.86, 0);
+addPoster(Materials.posterRules, 0.4, 1.75, -10.83, 0); // Памятка в подсобке
+
+// Настенные часы над проходом в подсобку
+const clockFrame = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.28, 0.06, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+);
+clockFrame.rotation.x = Math.PI / 2;
+clockFrame.position.set(0, 2.75, -5.85);
+scene.add(clockFrame);
+
+const clockFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.24, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 })
+);
+clockFace.position.set(0, 2.75, -5.81);
+scene.add(clockFace);
+
+// Кадка с декоративным растением в углу у витрины (справа от входа)
+const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.26, 0.19, 0.42, 14),
+    new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 })
+);
+pot.position.set(4.9, 0.21, 5.1);
+pot.castShadow = true;
+scene.add(pot);
+
+const plantLeaves = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.45, 1),
+    new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+);
+plantLeaves.position.set(4.9, 0.68, 5.1);
+plantLeaves.castShadow = true;
+scene.add(plantLeaves);
+
+// Жёлтый раскладной знак «Осторожно, скользкий пол»
+const wetSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.58, 0.26),
+    new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.5 })
+);
+wetSign.position.set(4.6, 0.29, 3.6);
+wetSign.rotation.y = -0.4;
+wetSign.castShadow = true;
+scene.add(wetSign);
+/* ==========================================================================
+   ЧАСТЬ 12: СТЕЛЛАЖИ (36 СЛОТОВ), ХОЛОДИЛЬНИКИ, ЩИТОК, ШВАБРА И МУСОРКА
+   ========================================================================== */
+
+const interactiveObjects = [];
+const shelfSlots = [];
+const placedProducts = [];
+const greaseStains = [];
+let cleanedStainsCount = 0;
+let trashedBoxesCount = 0;
+const totalCleanGoal = 6; // Жирные пятна + утилизированные пустые коробки
+
+function updateCleanHUD() {
+    const totalDone = cleanedStainsCount + trashedBoxesCount;
+    document.getElementById('hud-clean').textContent =
+        `УБОРКА: Пятна (${cleanedStainsCount}/4) и пустые коробки в бак (${trashedBoxesCount})`;
+}
+
+// 1. Металлические стеллажи увеличенной вместимости (3 яруса по 4 слота = 12 мест на стеллаж)
+function createShelfUnit(x, z, rotY = 0) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+
+    const width = 2.8;
+    const depth = 0.68;
+    const height = 2.15;
+
+    const postGeo = new THREE.BoxGeometry(0.06, height, 0.06);
+    [[-width / 2 + 0.04, -depth / 2 + 0.04], [width / 2 - 0.04, -depth / 2 + 0.04],
+     [-width / 2 + 0.04, depth / 2 - 0.04], [width / 2 - 0.04, depth / 2 - 0.04]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(postGeo, Materials.rustMetal);
+        post.position.set(px, height / 2, pz);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        group.add(post);
+    });
+
+    const shelfHeights = [0.25, 0.78, 1.32, 1.86];
+    const plateGeo = new THREE.BoxGeometry(width, 0.04, depth);
+
+    shelfHeights.forEach((sy, levelIdx) => {
+        const plate = new THREE.Mesh(plateGeo, Materials.rustMetal);
+        plate.position.set(0, sy, 0);
+        plate.castShadow = true;
+        plate.receiveShadow = true;
+        group.add(plate);
+
+        // На трёх нижних/средних ярусах создаем по 4 слота (итого 12 на стеллаж, 36 на зал)
+        if (levelIdx <= 2) {
+            const offsetsX = [-0.96, -0.32, 0.32, 0.96];
+            offsetsX.forEach((ox) => {
+                const slotGeo = new THREE.BoxGeometry(0.24, 0.02, 0.24);
+                const slotMat = new THREE.MeshBasicMaterial({
+                    color: 0x4cc9a0,
+                    transparent: true,
+                    opacity: 0.22
+                });
+                const slotMesh = new THREE.Mesh(slotGeo, slotMat);
+                slotMesh.position.set(ox, sy + 0.03, 0.1);
+                group.add(slotMesh);
+
+                group.updateMatrixWorld(true);
+                const worldPos = new THREE.Vector3();
+                slotMesh.getWorldPosition(worldPos);
+
+                const slotData = {
+                    mesh: slotMesh,
+                    worldPos,
+                    occupied: false,
+                    productMesh: null,
+                    productData: null,
+                    type: 'shelfSlot',
+                    prompt: '[E] Выложить товар на полку'
+                };
+                shelfSlots.push(slotData);
+                slotMesh.userData.interactable = slotData;
+                interactiveObjects.push(slotMesh);
+            });
+        }
+    });
+
+    scene.add(group);
+    const cos = Math.abs(Math.cos(rotY));
+    const sin = Math.abs(Math.sin(rotY));
+    const halfX = (width * cos + depth * sin) / 2 + 0.25;
+    const halfZ = (width * sin + depth * cos) / 2 + 0.25;
+    addWallCollider(x - halfX, x + halfX, z - halfZ, z + halfZ);
+}
+
+createShelfUnit(-2.4, -1.8, 0);
+createShelfUnit(-2.4, 1.3, 0);
+createShelfUnit(2.2, -2.1, 0);
+
+// 2. Холодильные витрины у правой стены
+function createFridge(x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = -Math.PI / 2;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.35, 0.85), Materials.darkMetal);
+    body.position.y = 1.175;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    const innerMat = new THREE.MeshStandardMaterial({
+        color: 0xbbeeff, emissive: 0x3b82f6, emissiveIntensity: 0.45, roughness: 0.3
+    });
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.85), innerMat);
+    inner.position.set(0, 1.25, 0.43);
+    group.add(inner);
+
+    const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.9, 0.04), Materials.glass);
+    glassDoor.position.set(0, 1.25, 0.45);
+    group.add(glassDoor);
+
+    scene.add(group);
+    addWallCollider(x - 0.65, x + 0.65, z - 0.9, z + 0.9);
+}
+
+createFridge(5.35, -3.5);
+createFridge(5.35, -1.6);
+createFridge(5.35, 0.3);
+
+// 3. Электрощиток в подсобке
+const breakerGroup = new THREE.Group();
+breakerGroup.position.set(-1.8, 1.55, -10.8);
+
+const breakerBox = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 0.18), Materials.rustMetal);
+breakerBox.castShadow = true;
+breakerGroup.add(breakerBox);
+
+const breakerLedMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.8
+});
+const breakerLed = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), breakerLedMat);
+breakerLed.position.set(0.18, 0.28, 0.1);
+breakerGroup.add(breakerLed);
+
+const breakerInteractData = {
+    type: 'breaker',
+    prompt: '[E] Проверить электрощиток (Всё в порядке)'
+};
+breakerBox.userData.interactable = breakerInteractData;
+interactiveObjects.push(breakerBox);
+scene.add(breakerGroup);
+
+// 4. Инвентарь уборки в комнате со щитком: ведро, швабра и МУСОРНЫЙ БАК для пустых коробок
+const mopBucket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.17, 0.38, 14),
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 })
+);
+mopBucket.position.set(1.5, 0.19, -10.3);
+mopBucket.castShadow = true;
+scene.add(mopBucket);
+
+const mopGroup = new THREE.Group();
+const mopHandle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 1.45, 8),
+    new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.6, roughness: 0.3 })
+);
+mopHandle.position.y = 0.72;
+mopGroup.add(mopHandle);
+
+const mopHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.07, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.95 })
+);
+mopHead.position.y = 0.04;
+mopGroup.add(mopHead);
+
+mopGroup.position.set(1.15, 0, -10.55);
+mopGroup.rotation.x = -0.14;
+scene.add(mopGroup);
+
+const mopHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 1.55, 0.45),
+    new THREE.MeshBasicMaterial({ visible: false })
+);
+mopHitbox.position.set(1.15, 0.78, -10.55);
+scene.add(mopHitbox);
+
+const mopData = {
+    mesh: mopGroup,
+    hitbox: mopHitbox,
+    type: 'mop',
+    prompt: '[E] Взять швабру для уборки пятен'
+};
+mopHitbox.userData.interactable = mopData;
+interactiveObjects.push(mopHitbox);
+
+// Большой мусорный бак для утилизации пустых коробок (рядом со шваброй)
+const trashBinGroup = new THREE.Group();
+trashBinGroup.position.set(2.35, 0, -10.25);
+
+const trashBinBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.38, 0.31, 0.85, 16),
+    Materials.darkMetal
+);
+trashBinBody.position.y = 0.425;
+trashBinBody.castShadow = true;
+trashBinBody.receiveShadow = true;
+trashBinGroup.add(trashBinBody);
+
+const trashBinInner = new THREE.Mesh(
+    new THREE.CircleGeometry(0.35, 16),
+    new THREE.MeshBasicMaterial({ color: 0x090a0c })
+);
+trashBinInner.rotation.x = -Math.PI / 2;
+trashBinInner.position.y = 0.852;
+trashBinGroup.add(trashBinInner);
+
+scene.add(trashBinGroup);
+addWallCollider(1.9, 2.8, -10.7, -9.8);
+
+const trashBinData = {
+    type: 'trashBin',
+    prompt: '[E] Выбросить пустую коробку в мусорный бак'
+};
+trashBinBody.userData.interactable = trashBinData;
+interactiveObjects.push(trashBinBody);
+
+// 5. Жирные пятна на полу и стенах
+function spawnGreaseStain(x, y, z, onWall = false, rotY = 0) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), Materials.grease);
+    mesh.position.set(x, y, z);
+    if (onWall) mesh.rotation.y = rotY;
+    else {
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.rotation.z = Math.random() * Math.PI * 2;
+    }
+    scene.add(mesh);
+
+    const stainData = {
+        mesh,
+        cleaned: false,
+        type: 'greaseStain',
+        prompt: '[E / ЛКМ] Оттереть жирное пятно (нужна швабра)'
+    };
+    mesh.userData.interactable = stainData;
+    interactiveObjects.push(mesh);
+    greaseStains.push(stainData);
+}
+
+spawnGreaseStain(-0.5, 0.006, 0.2, false);
+spawnGreaseStain(3.4, 0.006, -1.5, false);
+spawnGreaseStain(0.8, 0.006, -8.2, false);
+spawnGreaseStain(-5.84, 1.25, -0.5, true, Math.PI / 2);
+/* ==========================================================================
+   ЧАСТЬ 13: КОРЗИНЫ У ВХОДА, КАССА, СКАНЕР («ПРОБИВАЛЬЩИК») И ОПЛАТА
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 13: КОРЗИНЫ У ВХОДА, КАССА, СКАНЕР («ПРОБИВАЛЬЩИК») И ОПЛАТА
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 13: КОРЗИНЫ У ВХОДА, КАССА, ПОДСТАВКА ПОД СКАНЕР И ОПЛАТА
+   ========================================================================== */
+
+const basketStackPos = new THREE.Vector3(-2.15, 0, 5.25);
+const basketMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.45 });
+const basketHandleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+
+function createBasketMesh() {
+    const g = new THREE.Group();
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.26), basketMat);
+    g.add(bottom);
+
+    const wallFB = new THREE.BoxGeometry(0.36, 0.16, 0.02);
+    const front = new THREE.Mesh(wallFB, basketMat);
+    front.position.set(0, 0.08, 0.12);
+    g.add(front);
+    const back = new THREE.Mesh(wallFB, basketMat);
+    back.position.set(0, 0.08, -0.12);
+    g.add(back);
+
+    const wallLR = new THREE.BoxGeometry(0.02, 0.16, 0.26);
+    const left = new THREE.Mesh(wallLR, basketMat);
+    left.position.set(-0.17, 0.08, 0);
+    g.add(left);
+    const right = new THREE.Mesh(wallLR, basketMat);
+    right.position.set(0.17, 0.08, 0);
+    g.add(right);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.02, 0.03), basketHandleMat);
+    handle.position.set(0, 0.17, 0);
+    g.add(handle);
+    return g;
+}
+
+const basketStand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.12, 0.34),
+    Materials.darkMetal
+);
+basketStand.position.set(basketStackPos.x, 0.06, basketStackPos.z);
+scene.add(basketStand);
+
+for (let i = 0; i < 5; i++) {
+    const b = createBasketMesh();
+    b.position.set(basketStackPos.x, 0.14 + i * 0.055, basketStackPos.z);
+    scene.add(b);
+}
+addWallCollider(-2.45, -1.85, 4.95, 5.55);
+
+// 2. Кассовый прилавок
+const counterGroup = new THREE.Group();
+counterGroup.position.set(-3.6, 0, 3.6);
+
+const counterDesk = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.95, 0.88), Materials.rustMetal);
+counterDesk.position.y = 0.475;
+counterDesk.castShadow = true;
+counterDesk.receiveShadow = true;
+counterGroup.add(counterDesk);
+
+// Зона выкладки покупок на прилавке
+const checkoutBelt = new THREE.Mesh(
+    new THREE.BoxGeometry(0.82, 0.02, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.85 })
+);
+checkoutBelt.position.set(0.42, 0.96, 0);
+counterGroup.add(checkoutBelt);
+
+// Рабочий компьютер кассира
+const pcGroup = new THREE.Group();
+pcGroup.position.set(-0.62, 0.95, -0.05);
+pcGroup.rotation.y = 0.35;
+
+const pcCase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.45), Materials.darkMetal);
+pcCase.position.set(-0.42, 0.22, -0.05);
+pcGroup.add(pcCase);
+
+const monitorStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), Materials.darkMetal);
+monitorStand.position.set(0, 0.08, -0.06);
+pcGroup.add(monitorStand);
+
+const monitorBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.08), Materials.darkMetal);
+monitorBody.position.set(0, 0.32, -0.06);
+pcGroup.add(monitorBody);
+
+const monitorDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.36), Materials.monitorScreen);
+monitorDisplay.position.set(0, 0.32, -0.018);
+pcGroup.add(monitorDisplay);
+
+const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.16), Materials.darkMetal);
+keyboard.position.set(0, 0.015, 0.18);
+pcGroup.add(keyboard);
+
+counterGroup.add(pcGroup);
+
+// 3. Подставка (база) под ручной сканер и сам сканер (сдвинуты левее от коврика)
+const scannerCradleBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.03, 0.16),
+    Materials.darkMetal
+);
+scannerCradleBase.position.set(-0.18, 0.965, 0.26);
+counterGroup.add(scannerCradleBase);
+
+const scannerCradleNeck = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.11, 0.05),
+    Materials.darkMetal
+);
+scannerCradleNeck.position.set(-0.18, 1.02, 0.29);
+scannerCradleNeck.rotation.x = -0.25;
+counterGroup.add(scannerCradleNeck);
+
+const scannerGroup = new THREE.Group();
+const scannerHandle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.045, 0.14, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+);
+scannerGroup.add(scannerHandle);
+
+const scannerHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.065, 0.13),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+);
+scannerHead.position.set(0, 0.075, -0.035);
+scannerGroup.add(scannerHead);
+
+const scannerLaser = new THREE.Mesh(
+    new THREE.BoxGeometry(0.01, 0.01, 0.65),
+    new THREE.MeshBasicMaterial({ color: 0xff1e1e, transparent: true, opacity: 0.85 })
+);
+scannerLaser.position.set(0, 0.075, -0.42);
+scannerLaser.visible = false;
+scannerGroup.add(scannerLaser);
+
+// Глобальная позиция сканера прямо на его подставке слева от коврика
+const scannerHomePos = new THREE.Vector3(-3.78, 1.07, 3.85);
+scannerGroup.position.copy(scannerHomePos);
+scannerGroup.rotation.set(-0.35, 0.25, 0);
+scene.add(scannerGroup);
+
+const scannerHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.26, 0.24),
+    new THREE.MeshBasicMaterial({ visible: false })
+);
+scannerHitbox.position.copy(scannerHomePos);
+scene.add(scannerHitbox);
+
+const scannerData = {
+    mesh: scannerGroup,
+    hitbox: scannerHitbox,
+    homePos: scannerHomePos,
+    type: 'scanner',
+    prompt: '[E] Взять ручной сканер с подставки'
+};
+scannerHitbox.userData.interactable = scannerData;
+interactiveObjects.push(scannerHitbox);
+
+// 4. Терминал безналичной оплаты и пластиковая карта (на правом краю прилавка)
+const cardTerminal = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.09, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
+);
+cardTerminal.position.set(0.95, 1.0, 0.25);
+cardTerminal.rotation.y = -0.45;
+counterGroup.add(cardTerminal);
+
+const terminalLedMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+const terminalLed = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.06), terminalLedMat);
+terminalLed.position.set(0.95, 1.048, 0.25);
+terminalLed.rotation.set(-Math.PI / 2, 0, -0.45);
+counterGroup.add(terminalLed);
+
+const customerCardMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.085, 0.006, 0.054),
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.35 })
+);
+customerCardMesh.position.set(0.95, 1.052, 0.25);
+customerCardMesh.rotation.y = -0.2;
+customerCardMesh.visible = false;
+counterGroup.add(customerCardMesh);
+
+const terminalData = {
+    type: 'cardTerminal',
+    prompt: '[E] Провести оплату по карте'
+};
+cardTerminal.userData.interactable = terminalData;
+customerCardMesh.userData.interactable = terminalData;
+interactiveObjects.push(cardTerminal, customerCardMesh);
+
+// Лоток для наличных купюр (сдвинут левее от коврика)
+const cashTray = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.03, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.5 })
+);
+cashTray.position.set(-0.16, 0.97, -0.24);
+counterGroup.add(cashTray);
+
+const cashBillMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.16, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: 0x15803d, emissiveIntensity: 0.4 })
+);
+cashBillMesh.rotation.x = -Math.PI / 2;
+cashBillMesh.position.set(-0.16, 0.99, -0.24);
+cashBillMesh.visible = false;
+counterGroup.add(cashBillMesh);
+
+const cashData = {
+    type: 'cashPayment',
+    prompt: '[E] Принять оплату наличными'
+};
+cashTray.userData.interactable = cashData;
+cashBillMesh.userData.interactable = cashData;
+interactiveObjects.push(cashTray, cashBillMesh);
+
+scene.add(counterGroup);
+addWallCollider(-4.9, -2.3, 3.05, 4.15);
+
+const pcInteractData = {
+    type: 'computer',
+    prompt: '[E] Открыть компьютер кассира'
+};
+monitorBody.userData.interactable = pcInteractData;
+monitorDisplay.userData.interactable = pcInteractData;
+interactiveObjects.push(monitorBody, monitorDisplay);
+
+/* ==========================================================================
+   ЧАСТЬ 14: РАБОЧИЙ ПК КАССИРА И ГРУЗОВИК «ГАЗЕЛЬ» (1 РЕЙС ЗА СМЕНУ)
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 14Б: КУЗОВ «ГАЗЕЛИ», ДВУСКАТНЫЕ КОЛЁСА И ДОСТАВКА 5 КОРОБОК
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 14Б: КУЗОВ «ГАЗЕЛИ», ДВУСКАТНЫЕ КОЛЁСА И ДОСТАВКА 5 КОРОБОК
+   ========================================================================== */
+
+const cabPaintMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.25 });
+const cabTrimMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.78, metalness: 0.15 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.65, metalness: 0.55 });
+const bedBoardMat = new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.58, metalness: 0.35 });
+const woodFloorMat = new THREE.MeshStandardMaterial({ color: 0x4c3c2d, roughness: 0.9, metalness: 0.05 });
+const tireRubberMat = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.88 });
+const steelRimMat = new THREE.MeshStandardMaterial({ color: 0xa1acb8, roughness: 0.3, metalness: 0.85 });
+const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.16, metalness: 0.92 });
+
+// 3. Аккуратный бортовой кузов с деревянным настилом и рельефными бортами
+const deliveryBoxes = [];
+const worldProducts = [];
+const gazelleGroup = new THREE.Group();
+let servedCustomersCount = 0;
+function updateCashierHUD() {
+    document.getElementById('hud-cashier').textContent =
+        `КАССА: Обслужено покупателей: ${servedCustomersCount}`;
+}
+let trashEmptied = false;
+
+function openComputerModal(app = 'store') {
+    sound.playComputerBeep(true);
+    document.getElementById('pc-clock-label').textContent = document.getElementById('hud-time').textContent;
+    openPcApp(app);
+    document.getElementById('pc-modal').style.display = 'flex';
+    if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+    }
+}
+
+function closeComputerModal() {
+    sound.playComputerBeep(false);
+    document.getElementById('pc-modal').style.display = 'none';
+    if (GameConfig.isStarted && !GameConfig.isPaused && !GameConfig.isGameOver) {
+        canvas.requestPointerLock();
+    }
+}
+
+function openPcApp(app, subPage = 'news') {
+    sound.playComputerBeep(true);
+    const win = document.getElementById('pc-app-window');
+    const title = document.getElementById('pc-win-title');
+    const body = document.getElementById('pc-screen-content');
+    win.style.display = 'flex';
+
+    if (app === 'store') {
+        title.textContent = 'Магазин 24/7 — Данные и учет смены';
+        const powerStatus = HorrorState.powerBroken
+            ? '<span style="color:#dc2626;font-weight:bold;">АВАРИЯ! ВЫБИЛО ПРОБКИ В ПОДСОБКЕ</span>'
+            : '<span style="color:#059669;font-weight:bold;">НОРМА (220В)</span>';
+        const sensorStatus = HorrorState.bloodSpawned || StalkerAI.active
+            ? '<span style="color:#dc2626;font-weight:bold;">ТРЕВОГА: Движение у витрин / подсобки!</span>'
+            : '<span style="color:#059669;">Периметр чист</span>';
+
+        body.innerHTML = `
+            <h3 style="margin-bottom:8px;color:#1e3a8a;">ООО «Продукты на Окраине 24/7»</h3>
+            <p style="margin-bottom:10px;color:#475569;">Адрес: Промзона-Юг, стр. 4 • Касса №1</p>
+            <div style="background:#e2e8f0;padding:10px;border-radius:4px;margin-bottom:10px;">
+                • Выложено товаров на полки: <b>${itemsPlacedCount} / ${itemsGoalCount}</b><br>
+                • Обслужено покупателей: <b>${servedCustomersCount}</b><br>
+                • Уборка (пятна / пустые коробки): <b>${cleanedStainsCount}/4 и ${trashedBoxesCount}</b><br>
+                • Выручка и премия за смену: <b>${shiftMoney} ₽</b>
+            </div>
+            <div>
+                • Электросеть: ${powerStatus}<br>
+                • Камера CAM-01: ${sensorStatus}
+            </div>
+        `;
+    } else if (app === 'browser') {
+        title.textContent = 'Браузер «Спутник-Веб»';
+        let pageHtml = '';
+        if (subPage === 'news') {
+            pageHtml = `
+                <b>МЕСТНЫЕ НОВОСТИ // ПРОМЗОНА:</b><br><br>
+                • <b>00:15</b> — На трассе у окраины усилился ливень и туман, видимость до 30 метров.<br>
+                • <b>Вчера</b> — Прошлый ночной продавец магазина 24/7 уволился без объяснения причин, оставив записку в корзине на рабочем ПК.<br>
+                • <b>Сводка</b> — Водителям грузовиков рекомендовано не задерживаться на разгрузке дольше 1 минуты.
+            `;
+        } else if (subPage === 'weather') {
+            pageHtml = `
+                <b>ПОГОДА ЗА ОКНОМ (ОНЛАЙН):</b><br><br>
+                • Температура: <b>+4°C</b> (ощущается как -1°C)<br>
+                • Осадки: <b>Сильный ночной дождь</b><br>
+                • Ветер: <b>7 м/с, порывистый</b><br>
+                • Прогноз до 06:00: без прояснений, возможны перебои с электричеством.
+            `;
+        } else if (subPage === 'forum') {
+            pageHtml = `
+                <b>ФОРУМ НОЧНЫХ РАБОТНИКОВ:</b><br><br>
+                <i>Аноним_409:</i> «Ребят, кто работает в круглосуточном у леса — никогда не открывайте коробки без маркировки из ночной Газели. И если погаснет свет, не стойте у витрины.»
+            `;
+        }
+
+        body.innerHTML = `
+            <div class="pc-browser-bar" style="margin:-14px -14px 12px -14px;">
+                <button onclick="openPcApp('browser','news')" style="padding:2px 8px;cursor:pointer;">Новости</button>
+                <button onclick="openPcApp('browser','weather')" style="padding:2px 8px;cursor:pointer;">Погода</button>
+                <button onclick="openPcApp('browser','forum')" style="padding:2px 8px;cursor:pointer;">Форум</button>
+                <div class="pc-browser-url">http://okraina-net.local{subPage}</div>
+            </div>
+            <div>${pageHtml}</div>
+        `;
+    } else if (app === 'trash') {
+        title.textContent = 'Мусорка (Корзина ОС)';
+        if (trashEmptied) {
+            body.innerHTML = `<p style="color:#64748b;text-align:center;margin-top:40px;">Корзина пуста. Все удаленные файлы стерты навсегда.</p>`;
+        } else {
+            body.innerHTML = `
+                <p style="margin-bottom:10px;">Файлов в корзине: <b>2</b></p>
+                <div style="background:#ffffff;border:1px solid #cbd5e1;padding:8px;margin-bottom:8px;">
+                    📄 <b>otchet_smena_23.txt</b> (14 КБ)<br>
+                    <span style="color:#991b1b;font-size:12px;">«...оно смотрело через стекло, пока я сканировал молоко. Я больше сюда не вернусь...»</span>
+                </div>
+                <div style="background:#ffffff;border:1px solid #cbd5e1;padding:8px;margin-bottom:12px;">
+                    📄 <b>spisok_braka.log</b> (4 КБ) — списанная партия мяса.
+                </div>
+                <button onclick="trashEmptied=true;openPcApp('trash')" style="padding:6px 12px;background:#dc2626;color:#fff;border:none;border-radius:3px;cursor:pointer;">Очистить корзину</button>
+            `;
+        }
+    } else if (app === 'notes') {
+        title.textContent = 'Заметки кассира';
+        body.innerHTML = `
+            <b>ПАМЯТКА НА СМЕНУ:</b><br><br>
+            1. Покупатели берут корзины слева у входа и собирают товары с полок.<br>
+            2. Когда товар выложен на прилавок — возьмите красный сканер с подставки <b>[E]</b> и пробейте каждую позицию.<br>
+            3. Примите оплату: приложите к терминалу безнала <b>[E]</b> или заберите купюры из лотка <b>[E]</b>.<br>
+            4. Пустые коробки относите в мусорный бак в подсобке!
+        `;
+    }
+}
+
+document.getElementById('icon-store').addEventListener('click', () => openPcApp('store'));
+document.getElementById('icon-browser').addEventListener('click', () => openPcApp('browser', 'news'));
+document.getElementById('icon-trash').addEventListener('click', () => openPcApp('trash'));
+document.getElementById('icon-notes').addEventListener('click', () => openPcApp('notes'));
+document.getElementById('pc-win-hide').addEventListener('click', () => {
+    document.getElementById('pc-app-window').style.display = 'none';
+});
+document.getElementById('close-pc-btn').addEventListener('click', closeComputerModal);
+
+gazelleGroup.position.set(-22, 0, 9.2);
+gazelleGroup.visible = false;
+// --- НЕДОСТАЮЩАЯ КАБИНА «ГАЗЕЛИ» ---
+[-0.4, 0.4].forEach(rz => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.11, 0.065), frameMat);
+    rail.position.set(-0.05, 0.56, rz);
+    gazelleGroup.add(rail);
+});
+
+const cabGroup = new THREE.Group();
+
+const cabBase = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.68, 1.8), cabPaintMat);
+cabBase.position.set(1.58, 0.94, 0);
+cabBase.castShadow = true;
+cabGroup.add(cabBase);
+
+const cabRearWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 1.78), cabPaintMat);
+cabRearWall.position.set(0.95, 1.64, 0);
+cabRearWall.castShadow = true;
+cabGroup.add(cabRearWall);
+
+const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 1.74), cabPaintMat);
+cabRoof.position.set(1.38, 1.99, 0);
+cabRoof.castShadow = true;
+cabGroup.add(cabRoof);
+
+[-0.84, 0.84].forEach(sz => {
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.76, 0.048), cabPaintMat);
+    aPillar.position.set(2.03, 1.64, sz);
+    aPillar.rotation.z = 0.35;
+    cabGroup.add(aPillar);
+
+    const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.7, 0.055), cabPaintMat);
+    bPillar.position.set(1.38, 1.64, sz * 1.03);
+    cabGroup.add(bPillar);
+});
+
+const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.7, 1.64), Materials.glass);
+windshield.position.set(2.04, 1.64, 0);
+windshield.rotation.z = 0.35;
+cabGroup.add(windshield);
+
+[-0.905, 0.905].forEach(dz => {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.54, 0.02), Materials.glass);
+    sideGlass.position.set(1.52, 1.62, dz * 0.98);
+    cabGroup.add(sideGlass);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.028), cabTrimMat);
+    handle.position.set(1.22, 1.08, dz * 1.02);
+    cabGroup.add(handle);
+
+    const mirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.29, 0.12), cabTrimMat);
+    mirrorHousing.position.set(1.96, 1.54, dz * 1.21);
+    cabGroup.add(mirrorHousing);
+});
+
+const hood = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 1.74), cabPaintMat);
+hood.position.set(2.56, 0.92, 0);
+hood.rotation.z = -0.2;
+hood.castShadow = true;
+cabGroup.add(hood);
+
+const grilleFrame = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.32, 1.08), cabTrimMat);
+grilleFrame.position.set(2.94, 0.88, 0);
+cabGroup.add(grilleFrame);
+
+const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 1.88), cabTrimMat);
+frontBumper.position.set(2.94, 0.6, 0);
+frontBumper.castShadow = true;
+cabGroup.add(frontBumper);
+
+const mainLampMat = new THREE.MeshBasicMaterial({ color: 0xfff7d6 });
+[-0.66, 0.66].forEach(hz => {
+    const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.15, 0.23), mainLampMat);
+    headlight.position.set(2.94, 0.89, hz);
+    cabGroup.add(headlight);
+});
+
+gazelleGroup.add(cabGroup);
+
+const cargoBed = new THREE.Group();
+
+
+
+const bedDeck = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.09, 1.98), woodFloorMat);
+bedDeck.position.set(-0.92, 0.78, 0);
+bedDeck.receiveShadow = true;
+cargoBed.add(bedDeck);
+
+const bedUnderframe = new THREE.Mesh(new THREE.BoxGeometry(3.34, 0.1, 1.88), frameMat);
+bedUnderframe.position.set(-0.92, 0.69, 0);
+cargoBed.add(bedUnderframe);
+
+// Передний защитный щит кузова за кабиной
+const headBoard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 1.98), bedBoardMat);
+headBoard.position.set(0.75, 1.18, 0);
+headBoard.castShadow = true;
+cargoBed.add(headBoard);
+
+// Тонкие боковые борта с продольными выштамповками, стойками и брызговиками
+[-0.965, 0.965].forEach(bz => {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.44, 0.045), bedBoardMat);
+    sideWall.position.set(-0.92, 1.04, bz);
+    sideWall.castShadow = true;
+    cargoBed.add(sideWall);
+
+    [0.95, 1.14].forEach(ry => {
+        const ribH = new THREE.Mesh(new THREE.BoxGeometry(3.34, 0.025, 0.06), bedBoardMat);
+        ribH.position.set(-0.92, ry, bz);
+        cargoBed.add(ribH);
+    });
+
+    [-2.56, -1.48, -0.38, 0.72].forEach(px => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.48, 0.068), frameMat);
+        post.position.set(px, 1.04, bz);
+        cargoBed.add(post);
+    });
+
+    const mudflap = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.46), cabTrimMat);
+    mudflap.position.set(-1.98, 0.36, bz * 0.84);
+    cargoBed.add(mudflap);
+});
+
+// Задний противоподкатный брус с красными фонарями
+const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 1.88), frameMat);
+rearBumper.position.set(-2.58, 0.54, 0);
+cargoBed.add(rearBumper);
+
+const tailStopMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+[-0.74, 0.74].forEach(tz => {
+    const tailLamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.26), tailStopMat);
+    tailLamp.position.set(-2.63, 0.54, tz);
+    cargoBed.add(tailLamp);
+});
+
+gazelleGroup.add(cargoBed);
+
+// 4. Реалистичные колёса: передние одиночные и задняя двускатная спарка
+function buildGazelleWheel(x, y, z, isDual = false) {
+    const wGroup = new THREE.Group();
+    wGroup.position.set(x, y, z);
+
+    const offsets = isDual ? Array.of(-0.12, 0.12) : Array.of(0);
+    const tireWidth = isDual ? 0.19 : 0.22;
+
+    offsets.forEach(oz => {
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, tireWidth, 24), tireRubberMat);
+        tire.rotation.x = Math.PI / 2;
+        tire.position.z = oz;
+        tire.castShadow = true;
+        wGroup.add(tire);
+
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, tireWidth + 0.015, 18), steelRimMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.z = oz;
+        wGroup.add(rim);
+    });
+
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, isDual ? 0.44 : 0.26, 12), frameMat);
+    hub.rotation.x = Math.PI / 2;
+    wGroup.add(hub);
+
+    gazelleGroup.add(wGroup);
+}
+
+buildGazelleWheel(2.08, 0.37, -0.86, false);
+buildGazelleWheel(2.08, 0.37, 0.86, false);
+buildGazelleWheel(-1.55, 0.37, -0.82, true);
+buildGazelleWheel(-1.55, 0.37, 0.82, true);
+
+// 5. Свет фар на ночной асфальт
+const truckBeam = new THREE.SpotLight(0xfff1c2, 3.0, 26, Math.PI / 4.2, 0.55, 1.2);
+truckBeam.position.set(3.0, 0.95, 0);
+truckBeam.target.position.set(11, 0.4, 0);
+gazelleGroup.add(truckBeam);
+gazelleGroup.add(truckBeam.target);
+
+scene.add(gazelleGroup);
+
+// --- СИСТЕМА ДОСТАВКИ: «ГАЗЕЛЬ» ПРИЕЗЖАЕТ ОДИН РАЗ ЗА СМЕНУ ---
+const DeliverySystem = {
+    state: 'idle',
+    targetX: 0.4,
+    timer: 5.0,
+    hasArrivedOnce: false
+};
+
+function spawnBoxAt(x, y, z, productTypesList, isCursed = false, state = 'inTruck') {
+    const boxGeo = new THREE.BoxGeometry(0.46, 0.38, 0.46);
+    const boxMesh = new THREE.Mesh(boxGeo, isCursed ? Materials.bloodCardboard : Materials.cardboard);
+    boxMesh.position.set(x, y, z);
+    boxMesh.castShadow = true;
+    boxMesh.receiveShadow = true;
+    scene.add(boxMesh);
+
+    const boxData = {
+        mesh: boxMesh,
+        type: 'box',
+        boxState: state,
+        itemsQueue: [...productTypesList],
+        isCursed,
+        trashed: false,
+        prompt: state === 'inTruck'
+            ? '[E] Забрать коробку из кузова'
+            : '[E] Распаковать коробку (или [R] взять в руки)'
+    };
+    boxMesh.userData.interactable = boxData;
+    interactiveObjects.push(boxMesh);
+    deliveryBoxes.push(boxData);
+    return boxData;
+}
+
+function triggerSingleTruckDelivery() {
+    if (DeliverySystem.hasArrivedOnce || DeliverySystem.state !== 'idle') return;
+    DeliverySystem.hasArrivedOnce = true;
+    DeliverySystem.state = 'arriving';
+
+    gazelleGroup.position.set(-20, 0, 9.2);
+    gazelleGroup.visible = true;
+    sound.playTruckEngine(3.6);
+    showSubtitle('Подъехала «Газель» с ночной поставкой! Заберите 5 коробок из кузова.');
+
+    const tx = gazelleGroup.position.x;
+    spawnBoxAt(tx - 0.25, 1.01, 8.85, ['can', 'can', 'fish', 'fish'], false, 'inTruck');
+    spawnBoxAt(tx - 0.25, 1.01, 9.55, ['milk', 'milk', 'soda', 'soda'], false, 'inTruck');
+    spawnBoxAt(tx - 0.95, 1.01, 8.85, ['bread', 'bread', 'chips', 'chips'], false, 'inTruck');
+    spawnBoxAt(tx - 0.95, 1.01, 9.55, ['coffee', 'coffee', 'can', 'soda'], false, 'inTruck');
+    spawnBoxAt(tx - 1.65, 1.01, 9.2, ['meat', 'meat', 'meat'], true, 'inTruck');
+}
+
+function updateDeliveryTruck(dt) {
+    if (DeliverySystem.state === 'finished') return;
+
+    if (DeliverySystem.state === 'idle') {
+        DeliverySystem.timer -= dt;
+        if (DeliverySystem.timer <= 0) triggerSingleTruckDelivery();
+    } else if (DeliverySystem.state === 'arriving') {
+        gazelleGroup.position.x += 6.5 * dt;
+        deliveryBoxes.forEach(b => {
+            if (b.boxState === 'inTruck') b.mesh.position.x += 6.5 * dt;
+        });
+        if (gazelleGroup.position.x >= DeliverySystem.targetX) {
+            gazelleGroup.position.x = DeliverySystem.targetX;
+            DeliverySystem.state = 'parked';
+            DeliverySystem.timer = 70.0;
+        }
+    } else if (DeliverySystem.state === 'parked') {
+        DeliverySystem.timer -= dt;
+        const remainingInTruck = deliveryBoxes.filter(b => b.boxState === 'inTruck').length;
+        if (remainingInTruck === 0 || DeliverySystem.timer <= 0) {
+            DeliverySystem.state = 'leaving';
+            sound.playTruckEngine(3.2);
+            showSubtitle('«Газель» уехала. Больше поставок за эту смену не будет.');
+        }
+    } else if (DeliverySystem.state === 'leaving') {
+        gazelleGroup.position.x += 7.5 * dt;
+        deliveryBoxes.forEach(b => {
+            if (b.boxState === 'inTruck') {
+                b.boxState = 'onFloorClosed';
+                b.mesh.position.set((Math.random() - 0.5) * 1.5, 0.19, 7.2);
+                b.prompt = '[E] Распаковать коробку (или [R] взять в руки)';
+            }
+        });
+        if (gazelleGroup.position.x > 24) {
+            gazelleGroup.visible = false;
+            DeliverySystem.state = 'finished';
+        }
+    }
+}
+
+/* ==========================================================================
+   ЧАСТЬ 15: ПЕРЕНОСКА, РАСПАКОВКА, ВЫКЛАДКА И ВЫБРОС ПУСТЫХ КОРОБОК В МУСОРКУ
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 15: ПЕРЕНОСКА, РАСПАКОВКА, ВЫКЛАДКА ПО 4 ШТ. В СЛОТ И УТИЛИЗАЦИЯ
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 15: ПЕРЕНОСКА, РАСПАКОВКА, ВЫКЛАДКА ПО 4 ШТ. И НАЧАЛЬНЫЕ ТОВАРЫ
+   ========================================================================== */
+
+let heldObject = null;
+let itemsPlacedCount = 0;
+const itemsGoalCount = 20;
+let shiftMoney = 0;
+
+function updateTaskHUD() {
+    document.getElementById('hud-task').textContent =
+        `ЗАДАЧА: Выложите товары на полки (${itemsPlacedCount}/${itemsGoalCount})`;
+    document.getElementById('hud-money').textContent =
+        `ЗАРАБОТОК ЗА СМЕНУ: ${shiftMoney} ₽`;
+}
+
+function createProductMesh(type) {
+    let geo;
+    if (type === 'can') {
+        geo = new THREE.CylinderGeometry(0.062, 0.062, 0.14, 16);
+    } else if (type === 'fish') {
+        geo = new THREE.CylinderGeometry(0.075, 0.075, 0.075, 16);
+    } else if (type === 'milk') {
+        geo = new THREE.BoxGeometry(0.095, 0.21, 0.095);
+    } else if (type === 'bread') {
+        geo = new THREE.BoxGeometry(0.21, 0.1, 0.12);
+    } else if (type === 'coffee') {
+        geo = new THREE.CylinderGeometry(0.06, 0.06, 0.17, 14);
+    } else if (type === 'chips') {
+        geo = new THREE.BoxGeometry(0.14, 0.22, 0.07);
+    } else if (type === 'soda') {
+        geo = new THREE.CylinderGeometry(0.052, 0.055, 0.26, 14);
+    } else {
+        geo = new THREE.DodecahedronGeometry(0.11, 1);
+    }
+    const mesh = new THREE.Mesh(geo, Materials[type]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+}
+
+function pickUpBox(boxData) {
+    if (heldObject) {
+        showSubtitle('Руки заняты! Сначала опустите текущий предмет [ЛКМ].');
+        return;
+    }
+    if (boxData.boxState === 'onFloorOpened') {
+        showSubtitle('В коробке ещё есть товар — достаньте его [E].');
+        return;
+    }
+    heldObject = { kind: 'box', data: boxData };
+    sound.playPlaceItem(true);
+
+    if (boxData.boxState === 'empty') {
+        showSubtitle('Пустая коробка в руках. Отнесите её в мусорный бак в подсобке [E].');
+    } else {
+        showSubtitle('Коробка в руках. Опустите её на пол [ЛКМ], затем распакуйте [E].');
+    }
+}
+
+function throwBoxInTrashBin() {
+    if (!heldObject || heldObject.kind !== 'box') {
+        showSubtitle('Сюда можно выбрасывать пустые коробки из-под товара.');
+        return;
+    }
+    const boxData = heldObject.data;
+    if (boxData.boxState !== 'empty') {
+        showSubtitle('Коробка не пустая! Сначала выложите из неё весь товар.');
+        return;
+    }
+
+    heldObject = null;
+    boxData.trashed = true;
+    boxData.mesh.visible = false;
+
+    const idx = interactiveObjects.indexOf(boxData.mesh);
+    if (idx !== -1) interactiveObjects.splice(idx, 1);
+
+    trashedBoxesCount++;
+    shiftMoney += 100;
+    sound.playPlaceItem(true);
+    updateCleanHUD();
+    updateTaskHUD();
+    showSubtitle('Пустая коробка выброшена в мусорный бак (+100 ₽ за порядок).');
+}
+
+function unpackAndTakeProduct(boxData) {
+    if (boxData.boxState === 'empty') {
+        pickUpBox(boxData);
+        return;
+    }
+    if (heldObject) {
+        showSubtitle('Сначала выложите товар на полку или опустите предмет [ЛКМ].');
+        return;
+    }
+
+    if (boxData.boxState === 'onFloorClosed') {
+        boxData.boxState = 'onFloorOpened';
+        sound.playCardboardRip();
+        boxData.mesh.scale.set(1.06, 0.62, 1.06);
+        boxData.mesh.position.y = 0.12;
+
+        if (boxData.isCursed) {
+            sound.playScare(0.95);
+            triggerBloodTrailToBackroom();
+            openNoteModal(
+                'ОКРОВАВЛЕННАЯ ЗАПИСКА ВНУТРИ',
+                '«Ты зря открыл эту коробку без маркировки. Не смотри в витрину, когда погаснет свет. Если выбьет пробки — беги в подсобку, но не наступай в кровь...»'
+            );
+        }
+    }
+
+    if (boxData.itemsQueue.length === 0) {
+        boxData.boxState = 'empty';
+        boxData.prompt = '[E] Взять пустую коробку (выбросить в бак в подсобке)';
+        boxData.mesh.material = Materials.darkMetal;
+        showSubtitle('Коробка опустела! Нажмите [E], чтобы взять её и отнести в мусорный бак.');
+        return;
+    }
+
+    const nextType = boxData.itemsQueue.pop();
+    const prodMesh = createProductMesh(nextType);
+    scene.add(prodMesh);
+
+    const prodData = {
+        mesh: prodMesh,
+        productType: nextType,
+        type: 'product',
+        scanned: false,
+        prompt: '[E] Подобрать товар'
+    };
+    prodMesh.userData.interactable = prodData;
+    interactiveObjects.push(prodMesh);
+    worldProducts.push(prodData);
+
+    heldObject = { kind: 'product', data: prodData };
+    sound.playPlaceItem(false);
+
+    if (boxData.itemsQueue.length === 0) {
+        boxData.boxState = 'empty';
+        boxData.prompt = '[E] Взять пустую коробку (выбросить в бак в подсобке)';
+        boxData.mesh.material = Materials.darkMetal;
+    } else {
+        boxData.prompt = `[E] Взять товар из коробки (осталось: ${boxData.itemsQueue.length})`;
+    }
+}
+
+// Выкладка до 4 товаров в один зеленый квадрат (сетка 2x2)
+function placeProductOnSlot(slotData) {
+    if (!heldObject || heldObject.kind !== 'product') {
+        showSubtitle('Возьмите товар из коробки, чтобы выложить его на полку.');
+        return;
+    }
+    if (!slotData.items) slotData.items = [];
+    if (slotData.items.length >= 4) {
+        showSubtitle('Этот квадрат на полке уже заполнен (максимум 4 шт.).');
+        return;
+    }
+
+    const prodData = heldObject.data;
+    heldObject = null;
+
+    const idxSlot = slotData.items.length;
+    const offsetX = (idxSlot % 2 === 0 ? -0.075 : 0.075);
+    const offsetZ = (idxSlot < 2 ? 0.06 : -0.08);
+
+    prodData.mesh.position.set(
+        slotData.worldPos.x + offsetX,
+        slotData.worldPos.y + 0.08,
+        slotData.worldPos.z + offsetZ
+    );
+    prodData.mesh.rotation.set(0, (Math.random() - 0.5) * 0.2, 0);
+
+    slotData.items.push(prodData);
+    slotData.occupied = true;
+    slotData.productMesh = prodData.mesh;
+    slotData.productData = prodData;
+
+    if (slotData.items.length >= 4) {
+        slotData.mesh.visible = false;
+    } else {
+        slotData.prompt = `[E] Выложить товар на полку (${slotData.items.length}/4)`;
+    }
+
+    const idx = interactiveObjects.indexOf(prodData.mesh);
+    if (idx !== -1) interactiveObjects.splice(idx, 1);
+
+    const existingPlaced = placedProducts.find(p => p.mesh === prodData.mesh);
+    if (existingPlaced) {
+        existingPlaced.fallen = false;
+        existingPlaced.slot = slotData;
+        showSubtitle('Упавший товар возвращен на полку!');
+    } else {
+        placedProducts.push({
+            mesh: prodData.mesh,
+            data: prodData,
+            slot: slotData,
+            fallen: false
+        });
+        itemsPlacedCount++;
+        shiftMoney += prodData.productType === 'meat' ? 666 : 200;
+        updateTaskHUD();
+    }
+
+    sound.playPlaceItem(false);
+}
+
+// Начальное заполнение полок при старте игры (14 товаров по разным стеллажам)
+function populateInitialShelves() {
+    const startTypes = ['can', 'milk', 'bread', 'coffee', 'chips', 'soda', 'fish'];
+    let placedStart = 0;
+
+    for (let i = 0; i < shelfSlots.length && placedStart < 14; i += 2) {
+        const slot = shelfSlots[i];
+        if (!slot.items) slot.items = [];
+        const countInSlot = (i % 4 === 0) ? 2 : 1;
+
+        for (let k = 0; k < countInSlot; k++) {
+            const pType = startTypes[(i + k) % startTypes.length];
+            const prodMesh = createProductMesh(pType);
+            const idxSlot = slot.items.length;
+            const offsetX = (idxSlot % 2 === 0 ? -0.075 : 0.075);
+            const offsetZ = (idxSlot < 2 ? 0.06 : -0.08);
+
+            prodMesh.position.set(
+                slot.worldPos.x + offsetX,
+                slot.worldPos.y + 0.08,
+                slot.worldPos.z + offsetZ
+            );
+            prodMesh.rotation.y = (Math.random() - 0.5) * 0.25;
+            scene.add(prodMesh);
+
+            const prodData = {
+                mesh: prodMesh,
+                productType: pType,
+                type: 'product',
+                scanned: false,
+                prompt: '[E] Подобрать товар'
+            };
+
+            slot.items.push(prodData);
+            slot.occupied = true;
+            slot.productMesh = prodMesh;
+            slot.productData = prodData;
+            slot.prompt = `[E] Выложить товар на полку (${slot.items.length}/4)`;
+
+            placedProducts.push({
+                mesh: prodMesh,
+                data: prodData,
+                slot: slot,
+                fallen: false
+            });
+            placedStart++;
+        }
+    }
+}
+
+populateInitialShelves();
+
+/* ==========================================================================
+   ЧАСТЬ 16: ШВАБРА, УБОРКА ПЯТЕН И КРОВИ, РУЧНОЙ СКАНЕР И АНИМАЦИЯ В РУКАХ
+   ========================================================================== */
+
+let mopSwingTimer = 0;
+let scannerBeamTimer = 0;
+
+function pickUpMop(mopObj) {
+    if (heldObject) {
+        showSubtitle('Руки заняты! Сначала опустите текущий предмет [ЛКМ].');
+        return;
+    }
+    heldObject = { kind: 'mop', data: mopObj };
+    mopObj.hitbox.visible = false;
+    sound.playPlaceItem(false);
+    showSubtitle('Швабра в руках. Наведитесь на жирное или кровавое пятно и нажмите [E] или [ЛКМ].');
+}
+
+function cleanGreaseStain(stainData) {
+    if (!heldObject || heldObject.kind !== 'mop') {
+        showSubtitle('Нужна швабра! Возьмите её в подсобке рядом с электрощитком.');
+        return;
+    }
+    if (stainData.cleaned) return;
+
+    stainData.cleaned = true;
+    stainData.mesh.visible = false;
+    mopSwingTimer = 0.35;
+
+    const idx = interactiveObjects.indexOf(stainData.mesh);
+    if (idx !== -1) interactiveObjects.splice(idx, 1);
+
+    cleanedStainsCount++;
+    shiftMoney += 150;
+    sound.playMopScrub();
+    updateCleanHUD();
+    updateTaskHUD();
+    showSubtitle(`Жирное пятно оттерто (+150 ₽). Осталось: ${4 - cleanedStainsCount}`);
+}
+
+// Отмывание кровавых следов с пола и отпечатков со стекла шваброй
+function cleanBloodStain(stainData) {
+    if (!heldObject || heldObject.kind !== 'mop') {
+        showSubtitle('Нужна швабра! Возьмите её в подсобке рядом с электрощитком.');
+        return;
+    }
+    if (stainData.cleaned) return;
+
+    stainData.cleaned = true;
+    stainData.mesh.visible = false;
+    mopSwingTimer = 0.35;
+
+    const idx = interactiveObjects.indexOf(stainData.mesh);
+    if (idx !== -1) interactiveObjects.splice(idx, 1);
+
+    shiftMoney += 200;
+    sound.playMopScrub();
+    updateTaskHUD();
+    showSubtitle('Кровавый след отмыт (+200 ₽).');
+}
+
+// Взять ручной сканер («пробивальщик») со стойки кассы
+function pickUpScanner() {
+    if (heldObject) {
+        showSubtitle('Руки заняты! Сначала опустите текущий предмет [ЛКМ].');
+        return;
+    }
+    heldObject = { kind: 'scanner', data: scannerData };
+    scannerData.hitbox.visible = false;
+    sound.playComputerBeep(true);
+    showSubtitle('Сканер в руках! Наводите на товары на кассе и жмите [E] или [ЛКМ], чтобы пробить.');
+}
+
+// Пробить товар сканером на кассе
+function scanCheckoutItem(prodData) {
+    if (!heldObject || heldObject.kind !== 'scanner') {
+        showSubtitle('Возьмите ручной сканер на кассе, чтобы пробить товар!');
+        return;
+    }
+    if (prodData.scanned) {
+        showSubtitle('Этот товар уже пробит!');
+        return;
+    }
+
+    prodData.scanned = true;
+    scannerBeamTimer = 0.22;
+    scannerLaser.visible = true;
+    sound.playScannerBeep();
+
+    prodData.mesh.material = prodData.mesh.material.clone();
+    prodData.mesh.material.emissive = new THREE.Color(0x064e3b);
+    prodData.mesh.material.emissiveIntensity = 0.5;
+    prodData.prompt = 'Товар пробит ✓';
+
+    checkCustomerCheckoutReady();
+}
+
+// Положить предмет на место или опустить на пол [ЛКМ]
+function dropHeldObject() {
+    if (!heldObject) return;
+
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    forward.y = 0;
+    forward.normalize();
+
+    const dropPos = camera.position.clone().addScaledVector(forward, 1.05);
+    dropPos.x = Math.max(-5.2, Math.min(5.2, dropPos.x));
+    dropPos.z = Math.max(-10.2, Math.min(13.5, dropPos.z));
+
+    if (heldObject.kind === 'box') {
+        const b = heldObject.data;
+        if (b.boxState === 'inTruck') b.boxState = 'onFloorClosed';
+        b.mesh.position.set(dropPos.x, 0.19, dropPos.z);
+        b.mesh.rotation.set(0, Player.yaw, 0);
+        b.prompt = b.boxState === 'empty'
+            ? '[E] Взять пустую коробку (выбросить в бак в подсобке)'
+            : '[E] Распаковать коробку (или [R] взять в руки)';
+        sound.playPlaceItem(true);
+    } else if (heldObject.kind === 'product') {
+        const p = heldObject.data;
+        p.mesh.position.set(dropPos.x, 0.1, dropPos.z);
+        sound.playPlaceItem(false);
+    } else if (heldObject.kind === 'mop') {
+        const m = heldObject.data;
+        m.mesh.position.set(dropPos.x, 0, dropPos.z);
+        m.mesh.rotation.set(-0.14, 0, 0);
+        m.hitbox.position.set(dropPos.x, 0.78, dropPos.z);
+        m.hitbox.visible = true;
+        sound.playPlaceItem(false);
+    } else if (heldObject.kind === 'scanner') {
+        scannerGroup.position.copy(scannerData.homePos);
+        scannerGroup.rotation.set(Math.PI / 2, 0.4, 0);
+        scannerData.hitbox.visible = true;
+        scannerLaser.visible = false;
+        sound.playPlaceItem(false);
+        showSubtitle('Сканер возвращен на кассу.');
+    }
+
+    heldObject = null;
+}
+
+// Обновление позиции и анимации предмета в руках игрока
+function updateHeldObjectPosition(dt, time) {
+    if (mopSwingTimer > 0) mopSwingTimer = Math.max(0, mopSwingTimer - dt);
+    if (scannerBeamTimer > 0) {
+        scannerBeamTimer = Math.max(0, scannerBeamTimer - dt);
+        if (scannerBeamTimer === 0) scannerLaser.visible = false;
+    }
+
+    if (!heldObject) return;
+
+    let offset;
+    if (heldObject.kind === 'box') {
+        offset = new THREE.Vector3(0.0, -0.34, -0.68);
+    } else if (heldObject.kind === 'mop') {
+        const swingZ = mopSwingTimer > 0 ? -Math.sin(mopSwingTimer * 18) * 0.25 : 0;
+        offset = new THREE.Vector3(0.32, -0.55, -0.58 + swingZ);
+    } else if (heldObject.kind === 'scanner') {
+        const thrustZ = scannerBeamTimer > 0 ? -0.14 : 0;
+        offset = new THREE.Vector3(0.24, -0.22, -0.45 + thrustZ);
+    } else {
+        offset = new THREE.Vector3(0.24, -0.22, -0.48);
+    }
+
+    offset.y += Math.sin(time * 7) * 0.008;
+    offset.applyQuaternion(camera.quaternion);
+
+    const mesh = heldObject.data.mesh;
+    mesh.position.copy(camera.position).add(offset);
+    mesh.quaternion.copy(camera.quaternion);
+
+    if (heldObject.kind === 'mop') {
+        mesh.rotateX(0.35 + (mopSwingTimer > 0 ? Math.sin(mopSwingTimer * 18) * 0.4 : 0));
+    } else if (heldObject.kind === 'scanner') {
+        mesh.rotateX(0.15);
+    }
+}
+
+/* ==========================================================================
+   ЧАСТЬ 17: УПРАВЛЕНИЕ ОТ ПЕРВОГО ЛИЦА, ВЫНОСЛИВОСТЬ, RAYCASTER И ДВЕРИ
+   ========================================================================== */
+
+const Player = {
+    yaw: 0,
+    pitch: 0,
+    stamina: 100,
+    exhausted: false,
+    stepTimer: 0,
+    breathTimer: 0,
+    bobTimer: 0,
+    keys: {}
+};
+
+const raycaster = new THREE.Raycaster();
+raycaster.far = 3.2;
+const screenCenter = new THREE.Vector2(0, 0);
+let currentTarget = null;
+
+window.addEventListener('keydown', (e) => {
+    Player.keys[e.code] = true;
+
+    if (document.getElementById('note-modal').style.display === 'flex') {
+        if (e.code === 'KeyE' || e.code === 'Space') closeNoteModal();
+        return;
+    }
+
+    if (document.getElementById('pc-modal').style.display === 'flex') {
+        if (e.code === 'KeyE') closeComputerModal();
+        return;
+    }
+
+    if (GameConfig.isPaused || !GameConfig.isStarted || GameConfig.isGameOver) return;
+
+    if (e.code === 'KeyF') {
+        flashlightOn = !flashlightOn;
+        flashlight.visible = flashlightOn;
+        sound.playPlaceItem(false);
+    }
+
+    if (e.code === 'KeyE' && currentTarget) {
+        handleInteraction(currentTarget);
+    }
+
+    if (e.code === 'KeyR' && currentTarget && currentTarget.type === 'box') {
+        if (currentTarget.boxState === 'onFloorClosed' || currentTarget.boxState === 'empty') {
+            pickUpBox(currentTarget);
+        } else {
+            showSubtitle('Распакованную коробку нельзя поднять — достаньте из неё товары [E].');
+        }
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    Player.keys[e.code] = false;
+});
+
+window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== canvas || GameConfig.isPaused) return;
+    const sens = 0.0022 * GameConfig.sensitivity;
+    Player.yaw -= e.movementX * sens;
+    Player.pitch -= e.movementY * sens;
+    Player.pitch = Math.max(-Math.PI / 2.15, Math.min(Math.PI / 2.15, Player.pitch));
+
+    const euler = new THREE.Euler(Player.pitch, Player.yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+});
+
+window.addEventListener('mousedown', (e) => {
+    if (document.pointerLockElement !== canvas || GameConfig.isPaused) return;
+    if (e.button === 0) {
+        if (heldObject && heldObject.kind === 'mop' && currentTarget && (currentTarget.type === 'greaseStain' || currentTarget.type === 'bloodStain')) {
+            if (currentTarget.type === 'bloodStain') {
+                cleanBloodStain(currentTarget);
+            } else {
+                cleanGreaseStain(currentTarget);
+            }
+        } else if (heldObject && heldObject.kind === 'scanner' && currentTarget && currentTarget.type === 'checkoutItem') {
+            scanCheckoutItem(currentTarget);
+        } else if (heldObject) {
+            dropHeldObject();
+        }
+    }
+});
+
+function handleInteraction(target) {
+    if (target.type === 'box') {
+        if (target.boxState === 'inTruck' || target.boxState === 'empty') {
+            pickUpBox(target);
+        } else {
+            unpackAndTakeProduct(target);
+        }
+    } else if (target.type === 'product') {
+        if (!heldObject) {
+            heldObject = { kind: 'product', data: target };
+            sound.playPlaceItem(false);
+        }
+    } else if (target.type === 'shelfSlot') {
+        placeProductOnSlot(target);
+    } else if (target.type === 'breaker') {
+        repairPowerBreaker();
+    } else if (target.type === 'computer') {
+        openComputerModal('report');
+    } else if (target.type === 'mop') {
+        pickUpMop(target);
+    } else if (target.type === 'greaseStain') {
+        cleanGreaseStain(target);
+    } else if (target.type === 'bloodStain') {
+        cleanBloodStain(target);
+    } else if (target.type === 'trashBin') {
+        throwBoxInTrashBin();
+    } else if (target.type === 'scanner') {
+        pickUpScanner();
+    } else if (target.type === 'checkoutItem') {
+        scanCheckoutItem(target);
+    } else if (target.type === 'cardTerminal') {
+        acceptCustomerPayment('card');
+    } else if (target.type === 'cashPayment') {
+        acceptCustomerPayment('cash');
+    }
+}
+
+function canMoveTo(nx, nz) {
+    for (let i = 0; i < wallColliders.length; i++) {
+        const c = wallColliders[i];
+        if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) return false;
+    }
+    return true;
+}
+
+function updatePlayerMovement(dt) {
+    let moveForward = 0;
+    let moveRight = 0;
+    if (Player.keys['KeyW']) moveForward += 1;
+    if (Player.keys['KeyS']) moveForward -= 1;
+    if (Player.keys['KeyD']) moveRight += 1;
+    if (Player.keys['KeyA']) moveRight -= 1;
+
+    const isMoving = moveForward !== 0 || moveRight !== 0;
+    const wantsRun = Player.keys['ShiftLeft'] || Player.keys['ShiftRight'];
+    const isRunning = isMoving && wantsRun && Player.stamina > 0 && !Player.exhausted;
+
+    if (isRunning) {
+        Player.stamina = Math.max(0, Player.stamina - 28 * dt);
+        if (Player.stamina === 0) {
+            Player.exhausted = true;
+            sound.playBreath();
+        }
+    } else {
+        Player.stamina = Math.min(100, Player.stamina + 16 * dt);
+        if (Player.stamina > 30) Player.exhausted = false;
+    }
+
+    if (Player.stamina < 25) {
+        Player.breathTimer -= dt;
+        if (Player.breathTimer <= 0) {
+            sound.playBreath();
+            Player.breathTimer = 2.6;
+        }
+    }
+
+    const staminaBar = document.getElementById('stamina-bar');
+    staminaBar.style.width = `${Player.stamina}%`;
+    staminaBar.style.backgroundColor = Player.exhausted ? '#ef4444' : '#cbd5e1';
+
+    if (isMoving) {
+        const forwardVec = new THREE.Vector3(-Math.sin(Player.yaw), 0, -Math.cos(Player.yaw));
+        const rightVec = new THREE.Vector3(Math.cos(Player.yaw), 0, -Math.sin(Player.yaw));
+        const wishDir = new THREE.Vector3()
+            .addScaledVector(forwardVec, moveForward)
+            .addScaledVector(rightVec, moveRight)
+            .normalize();
+
+        const speed = isRunning ? 5.2 : 2.9;
+        const nextX = camera.position.x + wishDir.x * speed * dt;
+        const nextZ = camera.position.z + wishDir.z * speed * dt;
+
+        if (canMoveTo(nextX, camera.position.z)) camera.position.x = nextX;
+        if (canMoveTo(camera.position.x, nextZ)) camera.position.z = nextZ;
+
+        const stepFreq = isRunning ? 13.5 : 8.8;
+        Player.bobTimer += dt * stepFreq;
+        camera.position.y = 1.65 + Math.sin(Player.bobTimer) * (isRunning ? 0.065 : 0.035);
+
+        Player.stepTimer -= dt * (isRunning ? 1.6 : 1.0);
+        if (Player.stepTimer <= 0) {
+            sound.playFootstep(isRunning);
+            Player.stepTimer = 0.48;
+        }
+    } else {
+        camera.position.y += (1.65 - camera.position.y) * 8 * dt;
+    }
+}
+
+function updateRaycastInteraction() {
+    raycaster.setFromCamera(screenCenter, camera);
+    const hits = raycaster.intersectObjects(interactiveObjects, false);
+
+    const crosshair = document.getElementById('crosshair');
+    const promptEl = document.getElementById('interact-prompt');
+    currentTarget = null;
+
+    for (let i = 0; i < hits.length; i++) {
+        const obj = hits[i].object;
+        const data = obj.userData.interactable;
+        if (!data) continue;
+        if (data.type === 'shelfSlot' && ((data.items && data.items.length >= 4) || !obj.visible)) continue;
+
+        if ((data.type === 'greaseStain' || data.type === 'bloodStain') && data.cleaned) continue;
+        if (data.type === 'box' && data.trashed) continue;
+        if (heldObject && heldObject.data === data) continue;
+
+        currentTarget = data;
+        break;
+    }
+
+    if (currentTarget) {
+        crosshair.classList.add('active');
+        promptEl.style.display = 'block';
+        let label = currentTarget.prompt;
+        if (currentTarget.type === 'greaseStain') {
+            label = (heldObject && heldObject.kind === 'mop')
+                ? '[E / ЛКМ] Оттереть жирное пятно'
+                : 'Жирное пятно (возьмите швабру в подсобке)';
+        } else if (currentTarget.type === 'bloodStain') {
+            label = (heldObject && heldObject.kind === 'mop')
+                ? '[E / ЛКМ] Отмыть кровавый след'
+                : 'Кровавый след (возьмите швабру в подсобке)';
+        } else if (currentTarget.type === 'checkoutItem') {
+            label = currentTarget.scanned
+                ? 'Товар пробит ✓'
+                : ((heldObject && heldObject.kind === 'scanner') ? '[E / ЛКМ] Пробить товар сканером' : 'Возьмите сканер на кассе [E]');
+        }
+        promptEl.textContent = label;
+    } else {
+        crosshair.classList.remove('active');
+        promptEl.style.display = 'none';
+    }
+}
+
+function updateDoors(dt, visitorZ = null) {
+    const playerNear = Math.abs(camera.position.x) < 2.2 && Math.abs(camera.position.z - 6.0) < 2.3;
+    const visitorNear = visitorZ !== null && Math.abs(visitorZ - 6.0) < 2.3;
+    const shouldOpen = playerNear || visitorNear;
+
+    const targetOffset = shouldOpen ? 1.15 : 0.0;
+    entranceDoor.position.x += ((-0.68 - targetOffset) - entranceDoor.position.x) * 5 * dt;
+    entranceDoorRight.position.x += ((0.68 + targetOffset) - entranceDoorRight.position.x) * 5 * dt;
+}
+
+/* ==========================================================================
+   ЧАСТЬ 18: РАЗНООБРАЗНЫЕ ПОКУПАТЕЛИ, КОРЗИНЫ, АНИМАЦИЯ ПОКУПОК И ОПЛАТА
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 18: РАЗНООБРАЗНЫЕ ПОКУПАТЕЛИ, КОРЗИНЫ, АНИМАЦИЯ ПОКУПОК И ОПЛАТА
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 18: ДЕТАЛИЗИРОВАННЫЕ ПОКУПАТЕЛИ, ЛИЦА, ОДЕЖДА И КАССОВАЯ ОПЛАТА
+   ========================================================================== */
+
+const CustomerVariants = [
+    { name: 'Ночной таксист', coat: 0x1e3a8a, shirt: 0xe2e8f0, pants: 0x0f172a, skin: '#d4a373', hair: 0x1c1917, height: 1.02, hasHat: true, hatColor: 0x111827, creepy: false, moleSeed: 2 },
+    { name: 'Усталая студентка', coat: 0x881337, shirt: 0xfef3c7, pants: 0x1f2937, skin: '#eac8b0', hair: 0x5c3a21, height: 0.94, hasHat: false, hatColor: 0, creepy: false, moleSeed: 3 },
+    { name: 'Охранник со стройки', coat: 0x14532d, shirt: 0x94a3b8, pants: 0x1e293b, skin: '#c68642', hair: 0x292524, height: 1.07, hasHat: true, hatColor: 0x3f6212, creepy: false, moleSeed: 4 },
+    { name: 'Пожилой сосед', coat: 0x57534e, shirt: 0xd6d3d1, pants: 0x292524, skin: '#dfc3ad', hair: 0xd1d5db, height: 0.98, hasHat: false, hatColor: 0, creepy: false, moleSeed: 5 },
+    { name: 'Молчаливый незнакомец', coat: 0x111317, shirt: 0x1f2937, pants: 0x090a0d, skin: '#a8a29e', hair: 0x09090b, height: 1.06, hasHat: false, hatColor: 0, creepy: true, moleSeed: 6 }
+];
+
+function createDiverseNPC(variant) {
+    const group = new THREE.Group();
+    const coatMat = new THREE.MeshStandardMaterial({ color: variant.coat, roughness: 0.85 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: variant.shirt, roughness: 0.8 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: variant.pants, roughness: 0.9 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: variant.hair, roughness: 0.92 });
+    const skinPlainMat = new THREE.MeshStandardMaterial({ color: variant.skin, roughness: 0.75 });
+    const faceMat = TextureFactory.createFaceMaterial(variant.skin, variant.creepy, variant.moleSeed);
+
+    function buildLeg(offsetX) {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(offsetX, 0.78, 0);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.72, 14), pantsMat);
+        thigh.position.y = -0.36;
+        thigh.castShadow = true;
+        legPivot.add(thigh);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.22), shoeMat);
+        shoe.position.set(0, -0.74, 0.04);
+        shoe.castShadow = true;
+        legPivot.add(shoe);
+
+        group.add(legPivot);
+        return legPivot;
+    }
+
+    const leftLeg = buildLeg(-0.11);
+    const rightLeg = buildLeg(0.11);
+
+    // Торс: куртка, вырез рубашки, воротник, ремень, пуговицы и карманы
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.66, 18), coatMat);
+    torso.scale.set(1.14, 1.0, 0.72);
+    torso.position.y = 1.11;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const shirtV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.04), shirtMat);
+    shirtV.position.set(0, 1.32, 0.155);
+    group.add(shirtV);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 8, 16, Math.PI * 1.4), coatMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.rotation.z = -Math.PI * 0.2;
+    collar.position.set(0, 1.44, 0);
+    group.add(collar);
+
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.245, 0.055, 18), shoeMat);
+    belt.scale.set(1.14, 1.0, 0.73);
+    belt.position.y = 0.81;
+    group.add(belt);
+
+    [1.18, 1.06, 0.94].forEach(by => {
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), shoeMat);
+        btn.position.set(0, by, 0.172);
+        group.add(btn);
+    });
+    [-0.13, 0.13].forEach(px => {
+        const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.02), coatMat);
+        pocket.position.set(px, 0.93, 0.168);
+        group.add(pocket);
+    });
+
+    function buildArm(offsetX) {
+        const armPivot = new THREE.Group();
+        armPivot.position.set(offsetX, 1.38, 0);
+
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.046, 0.58, 12), coatMat);
+        sleeve.position.y = -0.28;
+        sleeve.castShadow = true;
+        armPivot.add(sleeve);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 12), shirtMat);
+        cuff.position.y = -0.58;
+        armPivot.add(cuff);
+
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), skinPlainMat);
+        hand.scale.set(0.85, 1.2, 0.7);
+        hand.position.y = -0.63;
+        armPivot.add(hand);
+
+        group.add(armPivot);
+        return armPivot;
+    }
+
+    const leftArmPivot = buildArm(-0.29);
+    const rightArmPivot = buildArm(0.29);
+
+    const heldBasket = createBasketMesh();
+    heldBasket.position.set(0, -0.74, 0.08);
+    heldBasket.visible = false;
+    leftArmPivot.add(heldBasket);
+
+    // Шея и голова с текстурой лица (глаза, брови, губы, родинки)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.13, 14), skinPlainMat);
+    neck.position.y = 1.48;
+    group.add(neck);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.66, 0.01);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.148, 24, 24), faceMat);
+    head.rotation.y = -Math.PI / 2;
+    head.scale.set(0.95, 1.12, 0.88);
+    head.castShadow = true;
+    headGroup.add(head);
+
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 10), skinPlainMat);
+    nose.rotation.x = Math.PI / 2.3;
+    nose.position.set(0, -0.01, 0.142);
+    headGroup.add(nose);
+
+    [-0.132, 0.132].forEach(earX => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), skinPlainMat);
+        ear.scale.set(0.45, 1.1, 0.75);
+        ear.position.set(earX, 0, -0.01);
+        headGroup.add(ear);
+    });
+
+    if (variant.hasHat) {
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.155, 0.13, 18),
+            new THREE.MeshStandardMaterial({ color: variant.hatColor, roughness: 0.9 }));
+        hat.position.y = 0.095;
+        headGroup.add(hat);
+
+        const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.015, 16, 1, false, -0.9, 1.8),
+            new THREE.MeshStandardMaterial({ color: variant.hatColor, roughness: 0.85 }));
+        visor.position.set(0, 0.04, 0.04);
+        headGroup.add(visor);
+    } else {
+        const hairCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.154, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+            hairMat
+        );
+        hairCap.rotation.x = -0.22;
+        hairCap.scale.set(0.9, 1.12, 0.96);
+        headGroup.add(hairCap);
+    }
+
+    group.add(headGroup);
+    group.scale.setScalar(variant.height);
+
+    group.userData = {
+        leftLeg, rightLeg, leftArmPivot, rightArmPivot,
+        heldBasket, headGroup, torso, variant
+    };
+    scene.add(group);
+    return group;
+}
+
+const CustomerSystem = {
+    npc: null,
+    state: 'idle',
+    timer: 14.0,
+    stepTimer: 0,
+    grabAnimTimer: 0,
+    targetShelfSlot: null,
+    basketItems: [],
+    checkoutItems: [],
+    paymentMethod: 'cash',
+    itemsToCollect: 2
+};
+
+function spawnCustomer() {
+    if (CustomerSystem.npc) scene.remove(CustomerSystem.npc);
+    const variant = CustomerVariants[Math.floor(Math.random() * CustomerVariants.length)];
+    CustomerSystem.npc = createDiverseNPC(variant);
+    CustomerSystem.npc.position.set(4.5, 0, 11.2);
+    CustomerSystem.state = 'toDoorIn';
+    CustomerSystem.basketItems = [];
+    CustomerSystem.checkoutItems = [];
+    CustomerSystem.itemsToCollect = 2 + Math.floor(Math.random() * 2);
+    CustomerSystem.paymentMethod = Math.random() > 0.45 ? 'card' : 'cash';
+
+    showSubtitle(`В магазин зашел посетитель (${variant.name}).`);
+}
+
+function checkCustomerCheckoutReady() {
+    if (CustomerSystem.state !== 'waitingScan') return;
+    const allScanned = CustomerSystem.checkoutItems.every(item => item.scanned);
+    if (allScanned) {
+        CustomerSystem.state = 'waitingPay';
+        if (CustomerSystem.paymentMethod === 'card') {
+            terminalLedMat.color.setHex(0x22c55e);
+            customerCardMesh.visible = true;
+            showSubtitle('Все товары пробиты! Покупатель приложил карту — нажмите [E] на терминал безналичной оплаты.');
+        } else {
+            cashBillMesh.visible = true;
+            showSubtitle('Все товары пробиты! Покупатель протянул наличные — нажмите [E] на лоток с деньгами.');
+        }
+    } else {
+        const left = CustomerSystem.checkoutItems.filter(i => !i.scanned).length;
+        showSubtitle(`Товар пробит! Осталось пробить: ${left}`);
+    }
+}
+
+function acceptCustomerPayment(method) {
+    if (CustomerSystem.state !== 'waitingPay') {
+        showSubtitle('Сейчас на кассе никто не оплачивает покупку.');
+        return;
+    }
+    if (CustomerSystem.paymentMethod !== method) {
+        showSubtitle(CustomerSystem.paymentMethod === 'card'
+            ? 'Покупатель платит картой! Нажмите [E] на терминал безналичной оплаты.'
+            : 'Покупатель платит наличными! Нажмите [E] на купюры в лотке.');
+        return;
+    }
+
+    sound.playCashRegister(method === 'card');
+    terminalLedMat.color.setHex(0x334155);
+    customerCardMesh.visible = false;
+    cashBillMesh.visible = false;
+
+    CustomerSystem.checkoutItems.forEach(item => {
+        item.mesh.visible = false;
+        const idx = interactiveObjects.indexOf(item.mesh);
+        if (idx !== -1) interactiveObjects.splice(idx, 1);
+    });
+    CustomerSystem.checkoutItems = [];
+
+    const earned = 350 + Math.floor(Math.random() * 250);
+    shiftMoney += earned;
+    servedCustomersCount++;
+    updateCashierHUD();
+    updateTaskHUD();
+
+    CustomerSystem.npc.userData.heldBasket.visible = false;
+    CustomerSystem.state = 'leaving';
+    showSubtitle(`Оплата (${method === 'card' ? 'безнал' : 'наличные'}) принята! +${earned} ₽`);
+}
+
+/* ==========================================================================
+   ЧАСТЬ 19А: УМНОЕ ДВИЖЕНИЕ ПОСЕТИТЕЛЕЙ С КОЛЛИЗИЯМИ И ОЖИДАНИЕМ ТОВАРА
+   ========================================================================== */
+
+/* ==========================================================================
+   ЧАСТЬ 19А-1: ПРОВЕРКА КОЛЛИЗИЙ И ПЛАВНАЯ ПОХОДКА NPC
+   ========================================================================== */
+
+function canNPCMoveTo(nx, nz) {
+    for (let i = 0; i < wallColliders.length; i++) {
+        const c = wallColliders[i];
+        if (nx > c.minX - 0.18 && nx < c.maxX + 0.18 && nz > c.minZ - 0.18 && nz < c.maxZ + 0.18) {
+            return false;
+        }
+    }
+    if (gazelleGroup.visible) {
+        const gx = gazelleGroup.position.x;
+        const gz = gazelleGroup.position.z;
+        if (Math.abs(nx - gx) < 3.2 && Math.abs(nz - gz) < 1.45) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function moveNPCToward(npc, targetVec, speed, dt, elapsed, arriveRadius = 0.28) {
+    const dir = targetVec.clone().sub(npc.position);
+    dir.y = 0;
+    const dist = dir.length();
+
+    if (dist > arriveRadius) {
+        dir.normalize();
+        const step = speed * dt;
+        const nextX = npc.position.x + dir.x * step;
+        const nextZ = npc.position.z + dir.z * step;
+
+        let moved = false;
+        let moveDirX = dir.x;
+        let moveDirZ = dir.z;
+
+        if (canNPCMoveTo(nextX, nextZ)) {
+            npc.position.x = nextX;
+            npc.position.z = nextZ;
+            moved = true;
+        } else if (Math.abs(dir.x) > 0.05 && canNPCMoveTo(nextX, npc.position.z)) {
+            npc.position.x = nextX;
+            moveDirZ = 0;
+            moved = true;
+        } else if (Math.abs(dir.z) > 0.05 && canNPCMoveTo(npc.position.x, nextZ)) {
+            npc.position.z = nextZ;
+            moveDirX = 0;
+            moved = true;
+        } else {
+            const toCenter = npc.position.x > 0 ? -1 : 1;
+            npc.position.x += toCenter * step;
+            moveDirX = toCenter;
+            moveDirZ = 0;
+            moved = true;
+        }
+
+        if (moved) {
+            const targetAngle = Math.atan2(moveDirX, moveDirZ);
+            let diff = targetAngle - npc.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            npc.rotation.y += diff * Math.min(1, 8.5 * dt);
+
+            const walkCycle = elapsed * 6.8;
+            const swing = Math.sin(walkCycle) * 0.42;
+            npc.userData.leftLeg.rotation.x = swing;
+            npc.userData.rightLeg.rotation.x = -swing;
+            npc.userData.rightArmPivot.rotation.x = swing * 0.65;
+
+            if (!npc.userData.heldBasket.visible) {
+                npc.userData.leftArmPivot.rotation.x = -swing * 0.65;
+            } else {
+                npc.userData.leftArmPivot.rotation.x = -0.22 + Math.sin(walkCycle * 2) * 0.03;
+            }
+
+            npc.position.y = Math.abs(Math.sin(walkCycle)) * 0.022;
+
+            CustomerSystem.stepTimer -= dt;
+            if (CustomerSystem.stepTimer <= 0) {
+                sound.playFootstep(false);
+                CustomerSystem.stepTimer = 0.56;
+            }
+        }
+        return false;
+    }
+
+    npc.position.y += (0 - npc.position.y) * 10 * dt;
+    npc.userData.leftLeg.rotation.x *= 0.8;
+    npc.userData.rightLeg.rotation.x *= 0.8;
+    npc.userData.rightArmPivot.rotation.x *= 0.8;
+    return true;
+}
+/* ==========================================================================
+   ЧАСТЬ 19А-2: МАРШРУТ ВХОДА ПОСЕТИТЕЛЯ И БЕЗОПАСНАЯ ТОЧКА У ПОЛКИ
+   ========================================================================== */
+
+function updateCustomerAI(dt, elapsed) {
+    if (CustomerSystem.state === 'idle') {
+        CustomerSystem.timer -= dt;
+        if (CustomerSystem.timer <= 0 && DeliverySystem.state !== 'arriving' && DeliverySystem.state !== 'leaving') {
+            spawnCustomer();
+            CustomerSystem.npc.position.set(4.5, 0, 11.2);
+            CustomerSystem.stuckTimer = 0;
+        }
+        return null;
+    }
+
+    const npc = CustomerSystem.npc;
+    if (!npc) return null;
+
+    if (CustomerSystem.state === 'toDoorIn') {
+        const arrived = moveNPCToward(npc, new THREE.Vector3(0, 0, 6.6), 1.6, dt, elapsed, 0.25);
+        if (arrived) CustomerSystem.state = 'toBasket';
+    } else if (CustomerSystem.state === 'toBasket') {
+        const arrived = moveNPCToward(npc, new THREE.Vector3(-1.45, 0, 5.15), 1.55, dt, elapsed, 0.28);
+        if (arrived) {
+            npc.userData.heldBasket.visible = true;
+            sound.playPlaceItem(false);
+            CustomerSystem.state = 'toAisle';
+        }
+    } else if (CustomerSystem.state === 'toAisle') {
+        const arrived = moveNPCToward(npc, new THREE.Vector3(-0.1, 0, 3.0), 1.55, dt, elapsed, 0.28);
+        if (arrived) chooseNextShelfForCustomer();
+    } else {
+        updateCustomerShoppingAndCheckout(npc, dt, elapsed);
+    }
+
+    return npc ? npc.position.z : null;
+}
+
+function getSafeStandPosForSlot(slot) {
+    // Безопасная точка в центральном проходе рядом со стеллажом (исключает застревание)
+    if (slot.worldPos.x < 0) {
+        return new THREE.Vector3(-0.35, 0, slot.worldPos.z);
+    } else {
+        return new THREE.Vector3(0.25, 0, slot.worldPos.z);
+    }
+}
+
+/* ==========================================================================
+   ЧАСТЬ 19Б: СБОР ТОВАРОВ С ПОЛОК, ВЫКЛАДКА НА КАССУ И ВЫХОД ИЗ МАГАЗИНА
+   ========================================================================== */
+
+function updateCustomerShoppingAndCheckout(npc, dt, elapsed) {
+    if (CustomerSystem.state === 'toShelf') {
+        const slot = CustomerSystem.targetShelfSlot;
+        const hasItem = slot && ((slot.items && slot.items.length > 0) || slot.occupied);
+        if (!hasItem) {
+            chooseNextShelfForCustomer();
+            return;
+        }
+
+        const standPos = getSafeStandPosForSlot(slot);
+
+        const arrived = moveNPCToward(npc, standPos, 1.5, dt, elapsed, 0.35);
+
+        CustomerSystem.stuckTimer = (CustomerSystem.stuckTimer || 0) + dt;
+        const closeEnough = npc.position.distanceTo(standPos) < 0.85 && CustomerSystem.stuckTimer > 2.5;
+
+        if (arrived || closeEnough) {
+            CustomerSystem.stuckTimer = 0;
+            npc.lookAt(slot.worldPos.x, 0, slot.worldPos.z);
+            CustomerSystem.state = 'grabbing';
+            CustomerSystem.grabAnimTimer = 1.2;
+        }
+    } else if (CustomerSystem.state === 'grabbing') {
+        CustomerSystem.grabAnimTimer -= dt;
+        const phase = Math.sin((1.2 - CustomerSystem.grabAnimTimer) * Math.PI / 1.2);
+        npc.userData.rightArmPivot.rotation.x = -phase * 1.15;
+        npc.userData.leftArmPivot.rotation.x = -phase * 0.45;
+
+        if (CustomerSystem.grabAnimTimer <= 0) {
+            npc.userData.rightArmPivot.rotation.x = 0;
+            npc.userData.leftArmPivot.rotation.x = -0.25;
+
+            const slot = CustomerSystem.targetShelfSlot;
+            if (slot) {
+                if (slot.items && slot.items.length > 0) {
+                    const takenProd = slot.items.pop();
+                    takenProd.mesh.visible = false;
+                    CustomerSystem.basketItems.push(takenProd.productType);
+
+                    if (slot.items.length === 0) slot.occupied = false;
+                    slot.mesh.visible = true;
+                    slot.prompt = `[E] Выложить товар на полку (${slot.items.length}/4)`;
+                    sound.playPlaceItem(false);
+                } else if (slot.occupied && slot.productMesh) {
+                    const pType = slot.productData ? slot.productData.productType : 'can';
+                    CustomerSystem.basketItems.push(pType);
+                    slot.productMesh.visible = false;
+                    slot.occupied = false;
+                    slot.mesh.visible = true;
+                    sound.playPlaceItem(false);
+                }
+            }
+
+            if (CustomerSystem.basketItems.length < CustomerSystem.itemsToCollect) {
+                chooseNextShelfForCustomer();
+            } else {
+                CustomerSystem.state = 'toCounterAisle';
+            }
+        }
+    } else if (CustomerSystem.state === 'toCounterAisle') {
+        const arrived = moveNPCToward(npc, new THREE.Vector3(-0.35, 0, 3.5), 1.55, dt, elapsed, 0.28);
+        if (arrived) CustomerSystem.state = 'toCounter';
+    } else if (CustomerSystem.state === 'toCounter') {
+        const arrived = moveNPCToward(npc, new THREE.Vector3(-1.85, 0, 3.6), 1.5, dt, elapsed, 0.25);
+        if (arrived) {
+            npc.lookAt(-3.6, 0, 3.6);
+            if (CustomerSystem.basketItems.length === 0) {
+                CustomerSystem.state = 'leavingDoor';
+                showSubtitle('Покупатель не нашел нужных товаров на полках и ушел.');
+            } else {
+                CustomerSystem.basketItems.forEach((pType, idx) => {
+                    const mesh = createProductMesh(pType);
+                    mesh.position.set(-3.35 + idx * 0.2, 1.04, 3.55);
+                    scene.add(mesh);
+
+                    const itemData = {
+                        mesh,
+                        productType: pType,
+                        type: 'checkoutItem',
+                        scanned: false,
+                        prompt: '[E / ЛКМ] Пробить товар сканером'
+                    };
+                    mesh.userData.interactable = itemData;
+                    interactiveObjects.push(mesh);
+                    CustomerSystem.checkoutItems.push(itemData);
+                });
+                CustomerSystem.basketItems = [];
+                CustomerSystem.state = 'waitingScan';
+                showSubtitle('Покупатель выложил товары на кассу! Возьмите сканер [E] и пробейте их.');
+            }
+        }
+    } else if (CustomerSystem.state === 'waitingScan' || CustomerSystem.state === 'waitingPay') {
+        npc.lookAt(camera.position.x, 0, camera.position.z);
+        if (npc.userData.variant.creepy) {
+            npc.userData.headGroup.rotation.z = Math.sin(elapsed * 2.5) * 0.14;
+        }
+    } else if (CustomerSystem.state === 'leaving' || CustomerSystem.state === 'leavingDoor') {
+        const target = CustomerSystem.state === 'leaving'
+            ? new THREE.Vector3(0, 0, 6.2)
+            : new THREE.Vector3(5.5, 0, 11.8);
+
+        const arrived = moveNPCToward(npc, target, 1.65, dt, elapsed, 0.3);
+        if (arrived) {
+            if (CustomerSystem.state === 'leaving') {
+                CustomerSystem.state = 'leavingDoor';
+            } else {
+                scene.remove(npc);
+                CustomerSystem.npc = null;
+                CustomerSystem.state = 'idle';
+                CustomerSystem.timer = 26.0 + Math.random() * 14.0;
+            }
+        }
+    }
+}
+
+function chooseNextShelfForCustomer() {
+    const occupiedSlots = shelfSlots.filter(s => (s.items && s.items.length > 0) || s.occupied);
+    if (occupiedSlots.length > 0) {
+        CustomerSystem.targetShelfSlot = occupiedSlots[Math.floor(Math.random() * occupiedSlots.length)];
+        CustomerSystem.stuckTimer = 0;
+        CustomerSystem.state = 'toShelf';
+    } else {
+        CustomerSystem.state = 'toCounterAisle';
+    }
+}
+/* ==========================================================================
+   ЧАСТЬ 19В: НОЧНОЙ ТАЙМЕР (00:00–06:00), ЩИТОК, КРОВЬ И ВОЗВРАТ ТОВАРОВ
+   ========================================================================== */
+
+const HorrorState = {
+    shiftMinutes: 0,
+    powerBroken: false,
+    bloodSpawned: false,
+    outageTriggered1: false,
+    outageTriggered2: false,
+    anomalyTimer: 22.0,
+    lampBuzzTimer: 0
+};
+const bloodDecals = [];
+
+function updateNightClock(dt) {
+    if (GameConfig.isGameOver) return;
+    HorrorState.shiftMinutes += dt * 1.1;
+    const totalMins = Math.min(360, Math.floor(HorrorState.shiftMinutes));
+    const hStr = String(Math.floor(totalMins / 60)).padStart(2, '0');
+    const mStr = String(totalMins % 60).padStart(2, '0');
+    document.getElementById('hud-time').textContent = `${hStr}:${mStr}`;
+
+    if (totalMins >= 105 && !HorrorState.outageTriggered1) {
+        HorrorState.outageTriggered1 = true;
+        breakPowerBreaker();
+    }
+    if (totalMins >= 220 && !HorrorState.outageTriggered2) {
+        HorrorState.outageTriggered2 = true;
+        breakPowerBreaker();
+        spawnWindowBloodHandprints();
+    }
+    if (totalMins >= 360) finishNightShift();
+}
+
+function breakPowerBreaker() {
+    if (HorrorState.powerBroken) return;
+    HorrorState.powerBroken = true;
+    sound.playPowerSwitch(false);
+    sound.playScare(0.75);
+    storeLamps.forEach(lamp => {
+        if (!lamp.isBackroom) {
+            lamp.enabled = false;
+            lamp.light.intensity = 0;
+            lamp.tubeMat.emissiveIntensity = 0.05;
+        }
+    });
+    breakerLedMat.color.setHex(0xef4444);
+    breakerLedMat.emissive.setHex(0xef4444);
+    breakerInteractData.prompt = '[E] Включить рубильник в щитке';
+    document.getElementById('blood-vignette').style.boxShadow = 'inset 0 0 110px rgba(130, 0, 0, 0.35)';
+    showSubtitle('Электричество в зале вырубилось! Идите в подсобку и включите рубильник в щитке.');
+}
+
+function repairPowerBreaker() {
+    if (!HorrorState.powerBroken) {
+        showSubtitle('Щиток в норме, напряжение стабильное.');
+        return;
+    }
+    HorrorState.powerBroken = false;
+    sound.playPowerSwitch(true);
+    storeLamps.forEach(lamp => {
+        lamp.enabled = true;
+        lamp.light.intensity = lamp.baseIntensity;
+        lamp.tubeMat.emissiveIntensity = 1.4;
+    });
+    breakerLedMat.color.setHex(0x22c55e);
+    breakerLedMat.emissive.setHex(0x22c55e);
+    breakerInteractData.prompt = '[E] Проверить электрощиток (Всё в порядке)';
+    document.getElementById('blood-vignette').style.boxShadow = 'inset 0 0 120px rgba(140, 0, 0, 0)';
+    showSubtitle('Питание восстановлено. Свет снова горит.');
+}
+
+function triggerBloodTrailToBackroom() {
+    if (HorrorState.bloodSpawned) return;
+    HorrorState.bloodSpawned = true;
+    [[0.4, 1.2], [0.1, -0.3], [-0.3, -1.8], [-0.1, -3.5], [0.2, -5.2], [-0.2, -6.8], [-0.8, -8.3], [-1.4, -9.8]]
+        .forEach(([bx, bz]) => {
+            const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.65), Materials.bloodFloor);
+            decal.rotation.x = -Math.PI / 2;
+            decal.rotation.z = Math.random() * Math.PI * 2;
+            decal.position.set(bx, 0.008, bz);
+            scene.add(decal);
+
+            const stainData = {
+                mesh: decal,
+                cleaned: false,
+                type: 'bloodStain',
+                prompt: '[E / ЛКМ] Отмыть кровь с пола (нужна швабра)'
+            };
+            decal.userData.interactable = stainData;
+            interactiveObjects.push(decal);
+            bloodDecals.push(decal);
+        });
+}
+
+function spawnWindowBloodHandprints() {
+    [[-3.1, 1.75, 5.95], [-2.6, 1.55, 5.95], [3.4, 1.82, 5.95]].forEach(([hx, hy, hz]) => {
+        const hand = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), Materials.bloodHand);
+        hand.position.set(hx, hy, hz);
+        hand.rotation.y = Math.PI;
+        scene.add(hand);
+
+        const stainData = {
+            mesh: hand,
+            cleaned: false,
+            type: 'bloodStain',
+            prompt: '[E / ЛКМ] Отмыть кровавый след со стекла (нужна швабра)'
+        };
+        hand.userData.interactable = stainData;
+        interactiveObjects.push(hand);
+        bloodDecals.push(hand);
+    });
+}
+
+function updateShelfAnomalies(dt) {
+    HorrorState.anomalyTimer -= dt;
+    if (HorrorState.anomalyTimer > 0) return;
+    HorrorState.anomalyTimer = 25.0 + Math.random() * 14.0;
+
+    const candidates = placedProducts.filter(p => !p.fallen && p.slot.occupied);
+    if (candidates.length === 0) return;
+
+    const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    for (let i = 0; i < candidates.length; i++) {
+        const item = candidates[i];
+        const toItem = item.mesh.position.clone().sub(camera.position).normalize();
+        if (camDir.dot(toItem) < 0.25) {
+            item.fallen = true;
+            item.mesh.position.y = 0.09;
+            item.mesh.position.z += 0.45;
+            item.mesh.rotation.set(Math.PI / 2, Math.random() * 3, 0);
+
+            if (item.slot.items && item.slot.items.length > 0) {
+                const idxSlot = item.slot.items.indexOf(item.data);
+                if (idxSlot !== -1) item.slot.items.splice(idxSlot, 1);
+                if (item.slot.items.length === 0) item.slot.occupied = false;
+                item.slot.prompt = `[E] Выложить товар на полку (${item.slot.items.length}/4)`;
+            } else {
+                item.slot.occupied = false;
+            }
+            item.slot.mesh.visible = true;
+
+            // Возвращаем упавший товар в список интерактивных, чтобы его можно было поднять [E]
+            if (item.data) {
+                item.data.prompt = '[E] Поднять упавший товар';
+                item.mesh.userData.interactable = item.data;
+            }
+            if (!interactiveObjects.includes(item.mesh)) {
+                interactiveObjects.push(item.mesh);
+            }
+
+            sound.playScare(0.6);
+            sound.playPlaceItem(true);
+            showSubtitle('Что-то с грохотом упало с полки позади вас! Поднимите и верните на место.');
+            break;
+        }
+    }
+}
+
+function updateFlickeringLights(dt, elapsed) {
+    HorrorState.lampBuzzTimer -= dt;
+    storeLamps.forEach(lamp => {
+        if (!lamp.enabled || !lamp.flickering) return;
+        const wave = Math.sin(elapsed * 29) * Math.cos(elapsed * 47);
+        if (wave > 0.72) {
+            lamp.light.intensity = 0.12;
+            lamp.tubeMat.emissiveIntensity = 0.15;
+            if (HorrorState.lampBuzzTimer <= 0) {
+                sound.playLampBuzz();
+                HorrorState.lampBuzzTimer = 0.28;
+            }
+        } else {
+            lamp.light.intensity = lamp.baseIntensity;
+            lamp.tubeMat.emissiveIntensity = 1.4;
+        }
+    });
+    const streetFlicker = Math.sin(elapsed * 19) * Math.sin(elapsed * 7.3);
+    streetLight.intensity = streetFlicker > 0.82 ? 0.15 : 2.2;
+}
+
+/* ==========================================================================
+   ЧАСТЬ 20: СИЛУЭТ ЗА ОКНОМ, НАСТРОЙКИ, ВЫХОД ИЗ ИГРЫ И ГЛАВНЫЙ ЦИКЛ
+   ========================================================================== */
+
+const windowStalker = createDiverseNPC({
+    name: 'Тень за витриной',
+    coat: 0x050608,
+    pants: 0x040507,
+    skin: '#090a0d',
+    height: 1.12,
+    hasHat: false,
+    hatColor: 0,
+    creepy: true
+});
+windowStalker.visible = false;
+
+windowStalker.userData.headGroup.children.forEach(ch => {
+    if (ch.material && ch.material.color && ch.geometry && ch.geometry.type === 'SphereGeometry' && ch.geometry.parameters.radius < 0.03) {
+        ch.material = new THREE.MeshBasicMaterial({ color: 0xff2626 });
+    }
+});
+
+const StalkerAI = {
+    active: false,
+    timer: 38.0
+};
+
+function updateWindowStalker(dt, elapsed) {
+    if (!StalkerAI.active) {
+        StalkerAI.timer -= dt;
+        if (StalkerAI.timer <= 0 && HorrorState.shiftMinutes > 55) {
+            StalkerAI.active = true;
+            const sideX = Math.random() > 0.5 ? 3.5 : -3.4;
+            windowStalker.position.set(sideX, 0, 7.15);
+            windowStalker.visible = true;
+            StalkerAI.timer = 20.0;
+        }
+        return;
+    }
+
+    windowStalker.lookAt(camera.position.x, 0, camera.position.z);
+    windowStalker.userData.headGroup.rotation.z = Math.cos(elapsed * 3.1) * 0.16;
+    StalkerAI.timer -= dt;
+
+    const toStalker = windowStalker.position.clone()
+        .add(new THREE.Vector3(0, 1.3, 0))
+        .sub(camera.position);
+    const dist = toStalker.length();
+    toStalker.normalize();
+
+    const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const angleCos = camForward.dot(toStalker);
+
+    if ((flashlightOn && dist < 11.5 && angleCos > 0.93) || StalkerAI.timer <= 0) {
+        if (flashlightOn && angleCos > 0.93) {
+            sound.playScare(0.95);
+            showSubtitle('В луче фонаря силуэт за окном мгновенно растворился в темноте...');
+        }
+        windowStalker.visible = false;
+        StalkerAI.active = false;
+        StalkerAI.timer = 45.0 + Math.random() * 25.0;
+    }
+}
+
+let subtitleTimeout = null;
+function showSubtitle(text, duration = 4500) {
+    const box = document.getElementById('subtitle-box');
+    box.textContent = text;
+    box.style.opacity = '1';
+    clearTimeout(subtitleTimeout);
+    subtitleTimeout = setTimeout(() => {
+        box.style.opacity = '0';
+    }, duration);
+}
+
+function openNoteModal(title, text) {
+    document.getElementById('note-title').textContent = title;
+    document.getElementById('note-text').textContent = text;
+    document.getElementById('note-modal').style.display = 'flex';
+    if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+    }
+}
+
+function closeNoteModal() {
+    document.getElementById('note-modal').style.display = 'none';
+    if (GameConfig.isStarted && !GameConfig.isPaused && !GameConfig.isGameOver) {
+        canvas.requestPointerLock();
+    }
+}
+
+document.getElementById('close-note-btn').addEventListener('click', closeNoteModal);
+
+function applyGraphicsQuality(level) {
+    GameConfig.quality = level;
+    if (level === 'low') {
+        renderer.setPixelRatio(0.8);
+        renderer.shadowMap.enabled = false;
+        scene.fog.density = 0.062;
+    } else if (level === 'medium') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+        renderer.shadowMap.enabled = true;
+        flashlight.shadow.mapSize.set(1024, 1024);
+        scene.fog.density = 0.048;
+    } else if (level === 'ultra') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+        renderer.shadowMap.enabled = true;
+        flashlight.shadow.mapSize.set(2048, 2048);
+        scene.fog.density = 0.042;
+    }
+    scene.traverse(obj => {
+        if (obj.material) obj.material.needsUpdate = true;
+    });
+}
+
+const optQuality = document.getElementById('opt-quality');
+const optSens = document.getElementById('opt-sens');
+const optVol = document.getElementById('opt-vol');
+const optBright = document.getElementById('opt-bright');
+
+optQuality.addEventListener('change', (e) => {
+    const names = { low: 'Низкое', medium: 'Среднее', ultra: 'Ультра' };
+    document.getElementById('val-quality').textContent = names[e.target.value];
+    applyGraphicsQuality(e.target.value);
+});
+
+optSens.addEventListener('input', (e) => {
+    GameConfig.sensitivity = parseFloat(e.target.value);
+    document.getElementById('val-sens').textContent = GameConfig.sensitivity.toFixed(1);
+});
+
+optVol.addEventListener('input', (e) => {
+    GameConfig.volume = parseFloat(e.target.value);
+    document.getElementById('val-vol').textContent = Math.round(GameConfig.volume * 100) + '%';
+    sound.setVolume(GameConfig.volume);
+});
+
+optBright.addEventListener('input', (e) => {
+    GameConfig.brightness = parseFloat(e.target.value);
+    document.getElementById('val-bright').textContent = GameConfig.brightness.toFixed(2);
+    renderer.toneMappingExposure = GameConfig.brightness;
+    canvas.style.filter = `brightness(${GameConfig.brightness}) contrast(1.06)`;
+});
+
+function exitGame() {
+    GameConfig.isPaused = true;
+    GameConfig.isGameOver = true;
+    if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+    }
+    window.close();
+    document.body.innerHTML = `
+        <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;background:#030405;color:#cbd5e1;font-family:'Courier New',monospace;text-align:center;padding:20px;">
+            <h1 style="letter-spacing:4px;margin-bottom:14px;">ВЫ ВЫШЛИ ИЗ ИГРЫ</h1>
+            <p style="color:#64748b;margin-bottom:24px;">Смена прервана. Вкладку браузера можно закрыть.</p>
+            <button onclick="location.reload()" style="padding:12px 24px;background:#141d22;color:#e2e8f0;border:1px solid #334652;cursor:pointer;font-family:inherit;letter-spacing:2px;">ВЕРНУТЬСЯ В МЕНЮ</button>
+        </div>
+    `;
+}
+
+document.getElementById('exit-game-btn').addEventListener('click', exitGame);
+document.getElementById('exit-settings-btn').addEventListener('click', exitGame);
+
+const menuScreen = document.getElementById('menu-screen');
+const startBtn = document.getElementById('start-btn');
+const toggleSettingsBtn = document.getElementById('toggle-settings-btn');
+const settingsPanel = document.getElementById('settings-panel');
+
+toggleSettingsBtn.addEventListener('click', () => {
+    const isHidden = settingsPanel.style.display === 'none' || settingsPanel.style.display === '';
+    settingsPanel.style.display = isHidden ? 'block' : 'none';
+});
+
+startBtn.addEventListener('click', () => {
+    if (GameConfig.isGameOver) {
+        location.reload();
+        return;
+    }
+    sound.init();
+    sound.resume();
+
+    if (!GameConfig.isStarted) {
+        GameConfig.isStarted = true;
+        showSubtitle('Смена началась. Скоро подъедет «Газель» с 5 коробками товара.');
+    }
+
+    GameConfig.isPaused = false;
+    menuScreen.style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    canvas.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+    const noteOpen = document.getElementById('note-modal').style.display === 'flex';
+    const pcOpen = document.getElementById('pc-modal').style.display === 'flex';
+    if (document.pointerLockElement !== canvas && GameConfig.isStarted && !GameConfig.isGameOver && !noteOpen && !pcOpen) {
+        GameConfig.isPaused = true;
+        document.getElementById('menu-title').textContent = 'ПАУЗА';
+        startBtn.textContent = 'Продолжить смену';
+        menuScreen.style.display = 'flex';
+    }
+});
+
+function finishNightShift() {
+    GameConfig.isGameOver = true;
+    GameConfig.isPaused = true;
+    if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+    }
+
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('menu-title').textContent = '06:00 — СМЕНА ОКОНЧЕНА';
+    document.getElementById('menu-subtitle').textContent =
+        `ТОВАРЫ: ${itemsPlacedCount}/${itemsGoalCount} | КАССА: ${servedCustomersCount} | ЗАРАБОТОК: ${shiftMoney} ₽`;
+    startBtn.textContent = 'Начать новую смену';
+    menuScreen.style.display = 'flex';
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.getElapsedTime();
+
+    if (GameConfig.isStarted && !GameConfig.isPaused && !GameConfig.isGameOver) {
+        updatePlayerMovement(dt);
+        updateRaycastInteraction();
+        updateHeldObjectPosition(dt, elapsed);
+        updateDeliveryTruck(dt);
+        updateRain(dt);
+        updateFlickeringLights(dt, elapsed);
+        updateNightClock(dt);
+        updateShelfAnomalies(dt);
+
+        const customerZ = updateCustomerAI(dt, elapsed);
+        updateDoors(dt, customerZ);
+        updateWindowStalker(dt, elapsed);
+    }
+
+    renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
